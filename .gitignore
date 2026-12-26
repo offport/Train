@@ -1,0 +1,5 @@
+# Personal training data never goes in the repo. Exports are named train-data-*.json.
+train-data*.json
+train-log*.csv
+data/
+*.local.json

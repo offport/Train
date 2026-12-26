@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Train</title>
+<meta name="description" content="A static workout log: three splits, set-by-set logging and progress dashboards. Your training stays in this browser.">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Train">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* --sA/--sB/--sC are the chart colours of splits A, B and C. They were checked for
+   colour-blind separation and contrast on each theme's background; change them as a set. */
+:root{--ink:#111;--mut:#6b7280;--line:#e5e7eb;--soft:#f6f7f8;--bg:#fff;--p:#2563eb;--bad:#dc2626;--ok:#15803d;--sA:#2563eb;--sB:#d97706;--sC:#db2777}
+[data-theme=dark]{--ink:#f3f4f6;--mut:#9ca3af;--line:#2a2f37;--soft:#1a1e24;--bg:#0e1116;--p:#60a5fa;--bad:#f87171;--ok:#4ade80;--sA:#3b82f6;--sB:#d97706;--sC:#ec4899;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px 60px}
+h1{font-size:22px;margin:4px 0 2px;letter-spacing:.02em}
+h2{font-size:16px;margin:20px 0 6px}
+.sub,.note{color:var(--mut);font-size:13px;margin:0 0 12px}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px}
+button{cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.bad{color:var(--bad)}
+.btn.big{width:100%;padding:13px 12px;font-size:15px;border-radius:12px}
+
+/* sticky header: tabs, the workout strip, and the last message */
+#bar{position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:5px;padding:8px 0}
+.tabs button{flex:1 1 auto;min-width:0;padding:9px 2px;border:1px solid var(--line);background:var(--bg);border-radius:10px;font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.strip{display:flex;align-items:center;gap:6px;padding:0 0 9px;font-size:13px;position:relative}
+.strip .sp{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip b{font-variant-numeric:tabular-nums}
+.strip .btn{padding:7px 10px;flex:none}
+.rest{display:flex;align-items:center;gap:6px;flex:none}
+.rbar{position:absolute;left:0;right:0;bottom:2px;height:3px;background:var(--soft);border-radius:2px;overflow:hidden}
+.rbar i{display:block;height:100%;width:0;background:var(--p);border-radius:2px}
+.msg{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:9px 12px;font-size:13px;margin:0 0 8px}
+
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.tile{border:1px solid var(--line);border-radius:12px;padding:9px 8px;min-width:0}
+.tile b{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile b.sm{font-size:14px;line-height:27px}
+.tile b span{font-size:12px;font-weight:600;color:var(--mut)}
+.tile small{color:var(--mut);font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:5px;background:var(--soft);border-radius:3px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--ink);transition:width .2s}
+
+/* exercise cards: the same shell for a split's plan and for a workout in progress */
+.card{border:1px solid var(--line);border-radius:14px;margin:12px 0;overflow:hidden}
+.xh{padding:10px 12px;background:var(--soft);display:flex;align-items:center;gap:10px}
+.xh .nm{flex:1;min-width:0}
+.xh .nm b{display:block;font-size:15px;overflow-wrap:anywhere}
+.xh .nm small{display:block;color:var(--mut);font-size:12px}
+.th{width:52px;height:52px;flex:none;border-radius:10px;background:var(--bg);border:1px solid var(--line);padding:0;overflow:hidden;display:grid;place-items:center;color:var(--mut)}
+.th img{width:100%;height:100%;object-fit:contain;display:block}
+.th svg{width:26px;height:26px}
+[data-theme=light] .fig{filter:invert(1)}
+.ic{width:32px;height:32px;border:0;background:transparent;color:var(--mut);border-radius:8px;font-size:17px;line-height:1;padding:0;flex:none}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.figs figure{margin:0;background:var(--soft);border-radius:10px;text-align:center;padding:6px 6px 8px}
+.figs img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;display:block}
+.figs figcaption{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.row{display:flex;align-items:center;gap:8px 14px;padding:9px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.row small{color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.row.hint small{color:var(--ok);font-weight:600}
+.f{display:flex;align-items:center;gap:6px}
+.f .l{color:var(--mut);font-size:12px}
+.f input{width:52px;padding:7px 2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:center}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:32px;height:32px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:18px;line-height:1;padding:0}
+.step span{min-width:24px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.nt{flex:1;min-width:120px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+
+/* one set of a workout: two numbers, a stepper on each, and the tick */
+.set{padding:8px 12px;border-top:1px solid var(--line)}
+.sl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);margin-bottom:5px;font-variant-numeric:tabular-nums}
+.sc{display:grid;grid-template-columns:34px minmax(44px,1.4fr) 34px 12px 34px minmax(36px,1fr) 34px 46px;gap:4px;align-items:center}
+.sc button{height:42px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:18px;line-height:1;padding:0}
+.sc input{height:42px;width:100%;min-width:0;padding:0 2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:center;font-weight:600}
+.sc .x{color:var(--mut);text-align:center;font-size:13px}
+.sc .tk{background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:17px}
+.sc.hd{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;text-align:center}
+.set.done{display:flex;align-items:center;gap:8px;min-height:44px}
+.set.done .sn{width:20px;color:var(--mut);font-size:12px;text-align:center;flex:none}
+.set.done b{font-variant-numeric:tabular-nums}
+.set.done small{color:var(--mut);font-size:12px;flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.set.done .un{width:46px;height:34px;border:1px solid var(--line);background:var(--soft);border-radius:8px;font-size:15px;padding:0;flex:none;color:var(--ok);font-weight:700}
+
+.fld label{font-size:11px;color:var(--mut);display:block}
+.fld input,.fld select,.filt input,.filt select{width:100%;padding:9px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.g2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}
+.filt{display:grid;grid-template-columns:1fr 132px;gap:8px;margin:10px 0}
+.xr{display:flex;align-items:center;gap:10px;width:100%;padding:7px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left}
+.xr .nm{flex:1;min-width:0}
+.xr .nm b{display:block;font-weight:600;font-size:14px}
+.xr .nm small{display:block;color:var(--mut);font-size:12px}
+.xr .go{color:var(--mut);font-size:18px;flex:none;padding:0 6px}
+.xd{border-bottom:1px solid var(--line);padding-bottom:6px}
+.xd .figs{border-top:0;padding:10px 0}
+
+.lh{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 12px;background:var(--soft);border:0;text-align:left}
+.lh b,.lh small{display:block}
+.lh small{color:var(--mut);font-size:12px}
+.lh em{font-style:normal;font-size:12px;color:var(--mut);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lx{padding:9px 12px;border-top:1px solid var(--line);font-size:14px}
+.lx small{display:block;color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums}
+.lx .nt{width:100%;margin-top:6px}
+.er{display:grid;grid-template-columns:18px minmax(52px,1fr) auto minmax(44px,1fr) auto 32px;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:var(--mut)}
+.er input{width:100%;min-width:0;padding:7px 2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:center;color:var(--ink)}
+
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+td small{color:var(--mut);display:block}
+td,th{white-space:nowrap}
+td.l,th.l{text-align:left;white-space:normal}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;color:var(--mut);margin:14px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+
+/* dashboards */
+.seg{display:flex;gap:5px;margin:12px 0}
+.seg button{flex:1;min-width:0;padding:8px 2px;border:1px solid var(--line);background:var(--bg);border-radius:10px;font-weight:600;font-size:12px;white-space:nowrap}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.d{font-size:12px;font-weight:600;white-space:nowrap}
+.d.up{color:var(--ok)}
+.d.dn{color:var(--bad)}
+.d.eq{color:var(--mut)}
+.fg{margin:14px 0 6px}
+.ct{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-bottom:4px}
+.ct i{width:10px;height:10px;border-radius:2px;flex:none}
+.ct b{font-size:14px}
+.ct>span:not(.d){color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+svg.ch{display:block;max-width:100%;height:auto;touch-action:pan-y;border-radius:8px}
+.ch text{fill:var(--mut);font-size:10.5px;font-variant-numeric:tabular-nums}
+.ch .g{stroke:var(--line);stroke-width:1}
+.ch .xh{stroke:var(--mut);stroke-width:1;visibility:hidden}
+.ch .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ch .pt{stroke:var(--bg);stroke-width:2}
+#tip{position:fixed;z-index:20;pointer-events:none;display:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.4;max-width:240px;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+#tip .h{opacity:.72}
+#tip .r{display:flex;align-items:center;gap:6px}
+#tip .r i{width:10px;height:2px;border-radius:1px;flex:none}
+#tip b{font-variant-numeric:tabular-nums}
+#tip span{opacity:.72}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin:6px 0}
+.lg span{display:inline-flex;align-items:center;gap:5px}
+.lg i{width:10px;height:10px;border-radius:2px}
+.hb{display:grid;grid-template-columns:auto 1fr;gap:7px 10px;align-items:center;font-size:13px;margin:10px 0}
+.hb .t{display:flex;align-items:center;gap:6px;min-width:0}
+.hb .t i{height:14px;border-radius:0 4px 4px 0;background:var(--mut);min-width:2px;flex:none}
+.hb .t b{font-size:12px;font-variant-numeric:tabular-nums}
+details.tv{margin:2px 0 10px}
+details.tv summary{font-size:12px;color:var(--mut);cursor:pointer;padding:5px 0;width:max-content}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 64px auto;gap:10px;align-items:center;width:100%;padding:9px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left}
+.pr b{display:block;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr small{display:block;color:var(--mut);font-size:12px}
+.pr .v{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pr svg{display:block;color:var(--mut)}
+.pd{border-bottom:1px solid var(--line);padding:4px 0 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1>TRAIN</h1><button class="btn" id="th" data-act="theme">Dark</button></div>
+<p class="sub">Three splits, one log. Your training stays in this browser.</p>
+<div id="bar"><div class="tabs" id="tabs"></div><div id="strip"></div><div id="msg"></div></div>
+<div id="app"></div>
+<input type="file" id="imp" accept="application/json,.json" hidden>
+</div>
+<div id="tip" role="tooltip"></div>
+<script>
+/* Train - static page, no backend, no account.
+   Splits, your own exercises and every logged workout live in this browser's
+   localStorage (KEY). The repository ships no training data: the three splits
+   start empty until you add exercises or import a programme. The exercise
+   library below (names, muscle groups, figures) is the only data that ships. */
+const KEY='train-data-v1',TKEY='train-theme',IMGC='train-ex-v1';
+const MU=['chest','back','lats','upper','shoulders','biceps','triceps','forearms','abs','glutes','quads','hamstrings','calves','lower','mobility'];
+const MUN=['Chest','Back','Lats','Upper back','Shoulders','Biceps','Triceps','Forearms','Abs','Glutes','Quads','Hamstrings','Calves','Lower back','Mobility'];
+const EQ=['barbell','dumbbell','machine','cable','kettlebell','bands','bodyweight','cardio'];
+const EQN=['Barbell','Dumbbell','Machine','Cable','Kettlebell','Bands','Bodyweight','Cardio'];
+// How a set of each kind is logged. A set is always two numbers [a, b]:
+// weight_reps [weight, reps] - bodyweight_reps [added weight, reps] - assisted_bodyweight
+// [assistance, reps] - duration [weight, seconds] - distance_duration [km, minutes].
+const TY=['weight_reps','bodyweight_reps','assisted_bodyweight','duration','distance_duration'];
+const TYN=['Weight and reps','Bodyweight reps','Assisted bodyweight','Timed','Distance and time'];
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+// Built-in library, one exercise per line: id|name|muscle|equipment|kind|how common (2-5)|stretch.
+// The id is also the folder of its two figures: ex/<id>/1.png (start) and ex/<id>/3.png (finish).
+const LIB=`bench-press|Bench Press|0|0|0|5
+incline-bench-press|Incline Bench Press|0|0|0|4
+incline-dumbbell-press|Incline Dumbbell Press|0|1|0|5
+dumbbell-bench-press|Dumbbell Bench Press|0|1|0|5
+decline-bench-press|Decline Bench Press|0|0|0|3
+machine-chest-press|Machine Chest Press|0|2|0|4
+pec-deck|Pec Deck|0|2|0|4
+cable-fly|Cable Fly|0|3|0|5
+push-up|Push-up|0|6|1|5
+weighted-push-up|Weighted Push-up|0|6|0|3
+overhead-press|Overhead Press|4|0|0|5
+seated-dumbbell-press|Dumbbell Seated Shoulder Press|4|1|0|5
+arnold-press|Arnold Press|4|1|0|3
+lateral-raise|Lateral Raise|4|1|0|5
+cable-lateral-raise|Cable Lateral Raise|4|3|0|4
+front-raise|Front Raise|4|1|0|4
+rear-delt-fly|Rear Delt Fly|4|1|0|4
+reverse-pec-deck|Reverse Pec Deck|4|2|0|4
+face-pull|Face Pull|3|3|0|5
+upright-row|Upright Row|4|0|0|3
+deadlift|Deadlift|11|0|0|5
+romanian-deadlift|Romanian Deadlift|11|0|0|5
+barbell-row|Barbell Row|1|0|0|5
+t-bar-row|T-Bar Row|1|2|0|3
+dumbbell-bent-over-row|Dumbbell Bent Over Row|1|1|0|4
+one-arm-dumbbell-row|One-Arm Dumbbell Row|1|1|0|5
+chest-supported-row|Chest Supported Row|1|2|0|4
+seated-row|Seated Cable Row|1|3|0|5
+machine-row|Machine Row|1|2|0|4
+lat-pulldown|Lat Pulldown|2|3|0|5
+close-grip-lat-pulldown|Close-Grip Lat Pulldown|2|3|0|4
+straight-arm-pulldown|Straight-Arm Pulldown|2|3|0|3
+pull-up|Pull-up|2|6|1|5
+assisted-pull-up|Assisted Pull-up|2|2|2|4
+weighted-pull-up|Weighted Pull-up|2|6|0|4
+chin-up|Chin-up|5|6|1|5
+shrug|Barbell Shrug|3|0|0|4
+squat|Squat|10|0|0|5
+front-squat|Front Squat|10|0|0|4
+hack-squat|Hack Squat|10|2|0|4
+leg-press|Leg Press|10|2|0|5
+bulgarian-split-squat|Bulgarian Split Squat|10|1|0|5
+walking-lunge|Walking Lunge|10|1|0|5
+step-up|Step-Up|10|1|0|4
+leg-extension|Leg Extension|10|2|0|5
+leg-curl|Leg Curl|11|2|0|5
+seated-leg-curl|Seated Leg Curl|11|2|0|4
+hip-thrust|Hip Thrust|9|0|0|5
+glute-bridge|Glute Bridge|9|6|1|4
+good-morning|Good Morning|11|0|0|3
+standing-calf-raise|Standing Calf Raise|12|2|0|5
+seated-calf-raise|Seated Calf Raise|12|2|0|4
+bicep-curl|Bicep Curl|5|1|0|5
+hammer-curl|Hammer Curl|5|1|0|5
+preacher-curl|Preacher Curl|5|2|0|4
+cable-curl|Cable Curl|5|3|0|4
+reverse-curl|Reverse Curl|7|0|0|3
+wrist-curl|Wrist Curl|7|0|0|3
+tricep-pushdown|Tricep Pushdown|6|3|0|5
+overhead-tricep-extension|Overhead Tricep Extension|6|3|0|4
+skull-crusher|Skull Crusher|6|0|0|5
+close-grip-bench-press|Close-Grip Bench Press|6|0|0|4
+dip|Dip|6|6|1|5
+assisted-dip|Assisted Dip|6|2|2|3
+plank|Plank|8|6|3|5
+side-plank|Side Plank|8|6|3|5
+hanging-leg-raise|Hanging Leg Raise|8|6|1|5
+cable-crunch|Cable Crunch|8|3|0|4
+ab-wheel|Ab Wheel Rollout|8|6|1|4
+running|Running|10|7|4|5
+walking|Walking|10|7|4|5
+cycling|Cycling|10|7|4|5
+rowing|Rowing|1|7|4|4
+stair-climber|Stair Climber|10|7|3|4
+dumbbell-fly|Dumbbell Fly|0|1|0|4
+incline-cable-fly|Incline Cable Fly|0|3|0|3
+decline-dumbbell-press|Decline Dumbbell Press|0|1|0|3
+smith-machine-bench-press|Smith Machine Bench Press|0|2|0|4
+landmine-press|Landmine Press|4|0|0|3
+chest-dip|Chest Dip|0|6|1|4
+weighted-dip|Weighted Dip|6|6|0|3
+machine-shoulder-press|Machine Shoulder Press|4|2|0|4
+standing-dumbbell-press|Standing Dumbbell Press|4|1|0|4
+push-press|Push Press|4|0|0|3
+machine-lateral-raise|Machine Lateral Raise|4|2|0|3
+cable-front-raise|Cable Front Raise|4|3|0|3
+plate-front-raise|Plate Front Raise|4|1|0|3
+bent-over-rear-delt-raise|Bent-Over Rear Delt Raise|4|1|0|4
+cable-rear-delt-fly|Cable Rear Delt Fly|4|3|0|3
+pendlay-row|Pendlay Row|1|0|0|3
+inverted-row|Inverted Row|1|6|1|4
+meadows-row|Meadows Row|1|0|0|2
+single-arm-cable-row|Single-Arm Cable Row|1|3|0|3
+wide-grip-lat-pulldown|Wide-Grip Lat Pulldown|2|3|0|4
+neutral-grip-pull-up|Neutral-Grip Pull-up|2|6|1|4
+assisted-chin-up|Assisted Chin-up|5|2|2|3
+weighted-chin-up|Weighted Chin-up|5|6|0|3
+rack-pull|Rack Pull|1|0|0|3
+back-extension|Back Extension|13|6|1|4
+dumbbell-shrug|Dumbbell Shrug|3|1|0|4
+goblet-squat|Goblet Squat|10|1|0|5
+smith-machine-squat|Smith Machine Squat|10|2|0|3
+belt-squat|Belt Squat|10|2|0|2
+sumo-deadlift|Sumo Deadlift|11|0|0|4
+trap-bar-deadlift|Trap Bar Deadlift|11|0|0|4
+lying-leg-curl|Lying Leg Curl|11|2|0|4
+nordic-hamstring-curl|Nordic Hamstring Curl|11|6|1|3
+single-leg-romanian-deadlift|Single-Leg Romanian Deadlift|11|1|0|4
+reverse-lunge|Reverse Lunge|10|1|0|5
+split-squat|Split Squat|10|1|0|4
+cable-kickback|Cable Kickback|9|3|0|4
+hip-abduction-machine|Hip Abduction Machine|9|2|0|4
+single-leg-glute-bridge|Single-Leg Glute Bridge|9|6|1|4
+barbell-glute-bridge|Barbell Glute Bridge|9|0|0|3
+dumbbell-glute-bridge|Dumbbell Glute Bridge|9|1|0|3
+dumbbell-hip-thrust|Dumbbell Hip Thrust|9|1|0|4
+smith-machine-hip-thrust|Smith Machine Hip Thrust|9|2|0|3
+smith-machine-romanian-deadlift|Smith Machine Romanian Deadlift|11|2|0|3
+dumbbell-romanian-deadlift|Dumbbell Romanian Deadlift|11|1|0|5
+kettlebell-romanian-deadlift|Kettlebell Romanian Deadlift|11|4|0|3
+cable-pull-through|Cable Pull-Through|9|3|0|3
+machine-glute-kickback|Machine Glute Kickback|9|2|0|3
+cable-standing-hip-abduction|Cable Standing Hip Abduction|9|3|0|3
+cable-standing-hip-adduction|Cable Standing Hip Adduction|9|3|0|3
+hip-adduction-machine|Hip Adduction Machine|9|2|0|4
+smith-machine-bulgarian-split-squat|Smith Machine Bulgarian Split Squat|10|2|0|3
+smith-machine-reverse-lunge|Smith Machine Reverse Lunge|10|2|0|2
+smith-machine-split-squat|Smith Machine Split Squat|10|2|0|2
+heel-elevated-goblet-squat|Heel-Elevated Goblet Squat|10|1|0|3
+dumbbell-sumo-squat|Dumbbell Sumo Squat|9|1|0|4
+dumbbell-sumo-deadlift|Dumbbell Sumo Deadlift|11|1|0|3
+front-foot-elevated-split-squat|Front-Foot Elevated Split Squat|10|1|0|2
+deficit-reverse-lunge|Deficit Reverse Lunge|9|1|0|3
+dumbbell-lateral-lunge|Dumbbell Lateral Lunge|10|1|0|3
+dumbbell-curtsy-lunge|Dumbbell Curtsy Lunge|9|1|0|3
+landmine-squat|Landmine Squat|10|0|0|2
+landmine-romanian-deadlift|Landmine Romanian Deadlift|11|0|0|2
+kettlebell-swing|Kettlebell Swing|9|4|0|4
+glute-focused-back-extension|Glute-Focused Back Extension|9|6|1|3
+reverse-hyperextension|Reverse Hyperextension|9|2|1|3
+donkey-calf-raise|Donkey Calf Raise|12|2|0|3
+leg-press-calf-raise|Leg Press Calf Raise|12|2|0|4
+wall-sit|Wall Sit|10|6|3|4
+jump-squat|Jump Squat|10|6|1|4
+incline-dumbbell-curl|Incline Dumbbell Curl|5|1|0|4
+concentration-curl|Concentration Curl|5|1|0|4
+ez-bar-curl|EZ-Bar Curl|5|0|0|5
+spider-curl|Spider Curl|5|1|0|3
+rope-hammer-curl|Rope Hammer Curl|5|3|0|3
+drag-curl|Drag Curl|5|0|0|2
+rope-tricep-pushdown|Rope Tricep Pushdown|6|3|0|5
+dumbbell-skull-crusher|Two Dumbbell Skullcrusher|6|1|0|4
+single-dumbbell-skullcrusher|Single Dumbbell Skullcrusher|6|1|0|3
+dumbbell-overhead-tricep-extension|Dumbbell Overhead Tricep Extension|6|1|0|4
+single-arm-dumbbell-tricep-extension|Single Arm Dumbbell Tricep Extension|6|1|0|3
+bench-dip|Bench Dip|6|6|1|4
+tricep-kickback|Tricep Kickback|6|1|0|4
+wrist-extension|Wrist Extension|7|1|0|2
+farmer-carry|Farmer Carry|7|1|4|4
+crunch|Crunch|8|6|1|5
+reverse-crunch|Reverse Crunch|8|6|1|4
+russian-twist|Russian Twist|8|6|1|4
+bicycle-crunch|Bicycle Crunch|8|6|1|4
+mountain-climber|Mountain Climber|8|6|3|4
+dead-bug|Dead Bug|8|6|1|4
+bird-dog|Bird Dog|8|6|1|4
+pallof-press|Pallof Press|8|3|0|4
+cable-woodchop|Cable Woodchop|8|3|0|4
+half-kneeling-pallof-press|Half-Kneeling Pallof Press|8|3|0|3
+cable-pallof-hold|Cable Pallof Hold|8|3|3|2
+hanging-knee-raise|Hanging Knee Raise|8|6|1|4
+captains-chair-knee-raise|Captain's Chair Knee Raise|8|2|1|4
+decline-sit-up|Decline Sit-Up|8|6|1|4
+weighted-crunch|Weighted Crunch|8|1|0|4
+weighted-russian-twist|Weighted Russian Twist|8|1|0|3
+dumbbell-side-bend|Dumbbell Side Bend|8|1|0|3
+elliptical|Elliptical|10|7|3|4
+swimming|Swimming|1|7|4|4
+jump-rope|Jump Rope|12|7|3|4
+assault-bike|Assault Bike|10|7|4|4
+skierg|SkiErg|1|7|4|3
+hiking|Hiking|10|7|4|4
+treadmill-incline-walk|Treadmill Incline Walk|10|7|4|4
+battle-ropes|Battle Ropes|4|7|3|3
+incline-push-up|Incline Push-up|0|6|1|3
+knee-push-up|Knee Push-up|0|6|1|3
+wide-push-up|Wide Push-up|0|6|1|3
+diamond-push-up|Diamond Push-up|6|6|1|4
+decline-push-up|Decline Push-up|0|6|1|3
+pike-push-up|Pike Push-up|4|6|1|3
+feet-elevated-pike-push-up|Feet-Elevated Pike Push-up|4|6|1|2
+archer-push-up|Archer Push-up|0|6|1|2
+typewriter-push-up|Typewriter Push-up|0|6|1|2
+explosive-push-up|Explosive Push-up|0|6|1|3
+hindu-push-up|Hindu Push-up|0|6|1|2
+scapular-push-up|Scapular Push-up|3|6|1|3
+push-up-shoulder-tap|Push-up Shoulder Tap|8|6|1|3
+wall-push-up|Wall Push-up|0|6|1|2
+wall-walk|Wall Walk|4|6|1|2
+wall-handstand-push-up|Wall Handstand Push-up|4|6|1|3
+handstand-push-up|Handstand Push-up|4|6|1|2
+chair-dip|Chair Dip|6|6|1|3
+doorway-row|Doorway Row|1|6|1|2
+towel-row|Towel Row|1|6|1|2
+prone-y-raise|Prone Y Raise|3|6|1|3
+prone-t-raise|Prone T Raise|3|6|1|3
+superman|Superman|13|6|1|4
+superman-hold|Superman Hold|13|6|3|3
+reverse-snow-angel|Reverse Snow Angel|3|6|1|2
+dead-hang|Dead Hang|7|6|3|3
+active-hang|Active Hang|2|6|3|3
+scapular-pull-up|Scapular Pull-up|2|6|1|3
+negative-pull-up|Negative Pull-up|2|6|1|3
+commando-pull-up|Commando Pull-up|2|6|1|2
+l-sit-pull-up|L-Sit Pull-up|2|6|1|2
+towel-pull-up|Towel Pull-up|2|6|1|2
+bodyweight-squat|Bodyweight Squat|10|6|1|5
+pistol-squat|Pistol Squat|10|6|1|3
+assisted-pistol-squat|Assisted Pistol Squat|10|6|1|2
+shrimp-squat|Shrimp Squat|10|6|1|2
+cossack-squat|Cossack Squat|10|6|1|3
+sissy-squat|Sissy Squat|10|6|1|2
+forward-lunge|Forward Lunge|10|6|1|4
+lateral-lunge|Lateral Lunge|10|6|1|3
+curtsy-lunge|Curtsy Lunge|9|6|1|3
+skater-squat|Skater Squat|10|6|1|2
+single-leg-box-squat|Single-Leg Box Squat|10|6|1|2
+step-down|Step-Down|10|6|1|2
+calf-raise|Calf Raise|12|6|1|4
+single-leg-calf-raise|Single-Leg Calf Raise|12|6|1|3
+glute-bridge-march|Glute Bridge March|9|6|1|3
+frog-pump|Frog Pump|9|6|1|3
+donkey-kick|Donkey Kick|9|6|1|4
+fire-hydrant|Fire Hydrant|9|6|1|4
+clamshell|Clamshell|9|6|1|4
+hip-airplane|Hip Airplane|9|6|1|2
+side-lying-hip-abduction|Side-Lying Hip Abduction|9|6|1|4
+side-lying-leg-raise|Side-Lying Leg Raise|9|6|1|4
+lying-hamstring-walkout|Lying Hamstring Walkout|11|6|1|2
+towel-hamstring-curl|Towel Hamstring Curl|11|6|1|2
+stability-ball-hamstring-curl|Stability Ball Hamstring Curl|11|6|1|3
+banded-glute-bridge|Banded Glute Bridge|9|5|1|4
+banded-hip-thrust|Banded Hip Thrust|9|5|1|3
+banded-frog-pump|Banded Frog Pump|9|5|1|2
+banded-clamshell|Banded Clamshell|9|5|1|4
+banded-lateral-walk|Banded Lateral Walk|9|5|1|4
+banded-monster-walk|Banded Monster Walk|9|5|1|3
+banded-squat|Banded Squat|10|5|1|3
+banded-donkey-kick|Banded Donkey Kick|9|5|1|3
+banded-fire-hydrant|Banded Fire Hydrant|9|5|1|3
+banded-kickback|Banded Kickback|9|5|1|4
+banded-standing-hip-abduction|Banded Standing Hip Abduction|9|5|1|3
+banded-seated-hip-abduction|Banded Seated Hip Abduction|9|5|1|4
+band-pull-apart|Band Pull-Apart|3|5|1|4
+banded-face-pull|Banded Face Pull|3|5|1|4
+banded-row|Banded Row|1|5|1|3
+banded-lat-pulldown|Banded Lat Pulldown|2|5|1|3
+banded-pallof-press|Banded Pallof Press|8|5|1|3
+banded-woodchop|Banded Woodchop|8|5|1|3
+banded-dead-bug|Banded Dead Bug|8|5|1|3
+hollow-body-hold|Hollow Body Hold|8|6|3|4
+hollow-rock|Hollow Rock|8|6|1|3
+v-up|V-Up|8|6|1|4
+flutter-kick|Flutter Kick|8|6|3|4
+lying-leg-raise|Lying Leg Raise|8|6|1|5
+toe-touch|Toe Touch|8|6|1|3
+heel-tap|Heel Tap|8|6|1|3
+plank-shoulder-tap|Plank Shoulder Tap|8|6|1|4
+plank-jack|Plank Jack|8|6|3|3
+bear-plank|Bear Plank|8|6|3|3
+bear-crawl|Bear Crawl|8|6|3|3
+crab-walk|Crab Walk|6|6|3|2
+inchworm|Inchworm|8|6|1|3
+l-sit-hold|L-Sit Hold|8|6|3|3
+seated-knee-tuck|Seated Knee Tuck|8|6|1|3
+side-plank-hip-dip|Side Plank Hip Dip|8|6|1|3
+copenhagen-plank|Copenhagen Plank|8|6|3|3
+dragon-flag|Dragon Flag|8|6|1|3
+burpee|Burpee|10|6|1|4
+half-burpee|Half Burpee|8|6|1|3
+squat-thrust|Squat Thrust|8|6|1|3
+high-knees|High Knees|10|6|3|4
+jumping-jack|Jumping Jack|10|6|3|4
+skater-hop|Skater Hop|10|6|1|3
+lateral-shuffle|Lateral Shuffle|10|6|3|3
+fast-feet|Fast Feet|12|6|3|3
+sprawl|Sprawl|10|6|1|2
+seal-jack|Seal Jack|0|6|3|2
+cat-cow-stretch|Cat-Cow Stretch|14|6|3|4|1
+arm-circles|Arm Circles|4|6|3|4|1
+worlds-greatest-stretch|World's Greatest Stretch|14|6|3|4|1
+leg-swings-stretch|Leg Swings|14|6|3|3|1
+torso-twist-stretch|Torso Twists|14|6|3|3|1
+doorway-chest-stretch|Doorway Chest Stretch|0|6|3|4|1
+childs-pose|Child's Pose|1|6|3|4|1
+kneeling-hip-flexor-stretch|Kneeling Hip Flexor Stretch|9|6|3|4|1
+hamstring-stretch|Hamstring Stretch|11|6|3|4|1
+standing-quad-stretch|Standing Quad Stretch|10|6|3|4|1
+seated-forward-fold-stretch|Seated Forward Fold|11|6|3|4|1
+cross-body-shoulder-stretch|Cross-Body Shoulder Stretch|4|6|3|4|1
+wall-calf-stretch|Wall Calf Stretch|12|6|3|4|1
+butterfly-stretch|Butterfly Stretch|9|6|3|4|1`.split('\n').map(l=>{const a=l.split('|');return{id:a[0],n:a[1],mu:+a[2],eq:+a[3],ty:+a[4],c:+a[5],st:a[6]==='1',ph:1}});
+const LIBX=new Map(LIB.map(x=>[x.id,x])),LIBN=new Map(LIB.map(x=>[x.n.toLowerCase(),x.id]));
+
+const blank=()=>({v:1,unit:'kg',snd:1,custom:[],splits:['Split A','Split B','Split C'].map(name=>({name,items:[]})),log:[],active:null});
+let S=blank(),tab='s0',msg='',theme='light';
+let arm='';                        // which two-tap action is waiting for its second tap
+let pick=null;                     // exercise picker open: {s: split index, or 'a' for the workout in progress}
+let q='',qm=-1;                    // library search text and muscle filter
+let openX=null,cedit=null;         // library: expanded exercise, own exercise being edited
+let figs={};                       // cards whose large figures are open
+let openLog=null,editLog=null,logMax=30;
+let rng=12,openP=null;             // dashboards: period in weeks (0 = all time), expanded exercise
+let impMode='prog';
+const $=id=>document.getElementById(id),app=$('app'),tabsEl=$('tabs');
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=(v,d)=>v!==''&&v!==null&&v!==undefined&&Number.isFinite(+v)?+v:d;
+const clampi=(v,lo,hi,d)=>Math.max(lo,Math.min(hi,Math.round(num(v,d))));
+const pnum=v=>{const n=parseFloat(String(v).replace(',','.'));return Number.isFinite(n)&&n>=0?n:null};
+const nf=v=>String(+(+v).toFixed(2));
+const big=v=>Math.round(v).toLocaleString('en-US');
+const cmp=v=>v>=1e6?+(v/1e6).toFixed(1)+'M':v>=1e4?+(v/1e3).toFixed(1)+'K':big(v);
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const slug=s=>String(s).toLowerCase().replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const pd=s=>new Date(s+'T12:00:00');
+const dshort=s=>{const d=pd(s);return d.getDate()+' '+MON[d.getMonth()]};
+const dlong=s=>{const d=pd(s);return DOW[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
+const ago=s=>{const n=Math.round((pd(today())-pd(s))/864e5);return n<=0?'today':n<14?n+' d ago':n<70?Math.round(n/7)+' wk ago':dshort(s)};
+const clock=ms=>{const t=Math.max(0,Math.floor(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t%3600/60);return(h?h+':'+pad(m):m)+':'+pad(t%60)};
+const hhmm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const mins=s=>{const ms=s.t1-s.t0;return s.t0&&ms>0&&ms<216e5?Math.max(1,Math.round(ms/6e4)):0};   // 0 = not known (or left open for hours)
+const dstep=u=>(u||S.unit)==='lb'?5:2.5;
+const bySession=(a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.t0||0)-(b.t0||0);
+
+// A split item: target sets, a rep (or seconds) range, rest and the weight step of the +/- buttons.
+function mkItem(id,ty,src,unit){src=src&&typeof src==='object'?src:{};let lo=src.lo,hi=src.hi;
+ if(src.reps!=null){const m=String(src.reps).match(/(\d+)\D+(\d+)|(\d+)/);if(m){lo=m[1]||m[3];hi=m[2]||m[3]}}
+ lo=clampi(lo,0,999,ty===3?30:ty===4?0:8);hi=clampi(hi,0,999,ty===3?60:ty===4?0:12);if(hi<lo)hi=lo;
+ return{e:id,sets:clampi(src.sets,1,12,3),lo,hi,rest:clampi(src.rest,0,900,ty>2?60:90),st:Math.min(100,Math.max(.25,num(src.st,dstep(unit)))),note:String(src.note||'').slice(0,120)}}
+
+// Accepts anything shaped like an export file and returns clean state, or throws.
+// skip collects the exercises a split asked for that are not in the library or the own list;
+// more is a list of own exercises to accept besides the file's (used when importing a programme).
+function normalize(o,skip,more){
+ if(!o||typeof o!=='object'||!Array.isArray(o.splits))throw new Error('This is not a Train data file.');
+ const b=blank();skip=skip||[];b.unit=o.unit==='lb'?'lb':'kg';b.snd=o.snd===0||o.snd===false?0:1;
+ const own=new Map(),names=new Map();
+ const addOwn=c=>{if(!c||typeof c!=='object'||!c.n)return;const id=String(c.id||slug(c.n)).trim().slice(0,40);if(!id||LIBX.has(id)||own.has(id))return;
+  const r={id,n:String(c.n).trim().slice(0,60),mu:MU.includes(c.mu)?c.mu:'chest',eq:EQ.includes(c.eq)?c.eq:'machine',ty:TY.includes(c.ty)?c.ty:'weight_reps'};own.set(id,r);names.set(r.n.toLowerCase(),id)};
+ (Array.isArray(o.custom)?o.custom:[]).forEach(addOwn);b.custom=[...own.values()];(more||[]).forEach(addOwn);
+ const known=id=>LIBX.has(id)||own.has(id);
+ // an exercise may be named by id, by its exact name, or by a name that slugs to an id
+ const res=e=>{e=String(e==null?'':e).trim();if(!e)return null;if(known(e))return e;const k=e.toLowerCase();if(LIBN.has(k))return LIBN.get(k);if(names.has(k))return names.get(k);const s=slug(e);return known(s)?s:null};
+ const tyOf=id=>LIBX.has(id)?LIBX.get(id).ty:own.has(id)?TY.indexOf(own.get(id).ty):0;
+ b.splits.forEach((sp,i)=>{const s=o.splits[i];if(!s||typeof s!=='object')return;sp.name=String(s.name||'').trim().slice(0,24)||sp.name;
+  (Array.isArray(s.items)?s.items:[]).forEach(it=>{const raw=it&&typeof it==='object'?it.e:it,id=res(raw);if(!id){if(raw)skip.push(String(raw).slice(0,40));return}
+   if(!sp.items.some(x=>x.e===id))sp.items.push(mkItem(id,tyOf(id),it,b.unit))})});
+ const ids=new Set();
+ (Array.isArray(o.log)?o.log:[]).forEach(s=>{if(!s||typeof s!=='object'||!/^\d{4}-\d{2}-\d{2}$/.test(s.d)||!Array.isArray(s.x))return;
+  const x=s.x.map(q=>{if(!q||typeof q!=='object'||!Array.isArray(q.sets))return null;const id=res(q.e)||String(q.e||'').trim().slice(0,40);if(!id)return null;
+   const sets=q.sets.filter(Array.isArray).map(a=>[Math.max(0,num(a[0],0)),Math.max(0,num(a[1],0))]).filter(a=>a[0]>0||a[1]>0);if(!sets.length)return null;
+   const r={e:id,n:String(q.n||(LIBX.has(id)?LIBX.get(id).n:own.has(id)?own.get(id).n:id)).slice(0,60),sets};if(q.note)r.note=String(q.note).slice(0,200);
+   // an own exercise carries its kind and muscle in the log, so the log still reads right if it is deleted later
+   if(!LIBX.has(id)){const c=own.get(id);r.ty=c?c.ty:TY.includes(q.ty)?q.ty:'weight_reps';r.mu=c?c.mu:MU.includes(q.mu)?q.mu:''}
+   return r}).filter(Boolean);
+  if(!x.length)return;let id=String(s.id||'');if(!id||ids.has(id))id=uid('w');ids.add(id);const si=clampi(s.s,0,2,0);
+  b.log.push({id,d:s.d,s:si,sn:String(s.sn||'').slice(0,24)||b.splits[si].name,t0:Math.max(0,num(s.t0,0)),t1:Math.max(0,num(s.t1,0)),note:String(s.note||'').slice(0,300),x})});
+ b.log.sort(bySession);
+ const a=o.active;
+ if(a&&typeof a==='object'&&Array.isArray(a.x)){const si=clampi(a.s,0,2,0);
+  const x=a.x.filter(q=>q&&typeof q==='object'&&q.e&&Array.isArray(q.sets)).map(q=>{const r={e:String(q.e).slice(0,40),n:String(q.n||q.e).slice(0,60),note:String(q.note||'').slice(0,200),cue:String(q.cue||'').slice(0,120),
+    rest:clampi(q.rest,0,900,90),st:Math.min(100,Math.max(.25,num(q.st,dstep(b.unit)))),tg:Array.isArray(q.tg)?[clampi(q.tg[0],1,12,3),clampi(q.tg[1],0,999,0),clampi(q.tg[2],0,999,0)]:null,
+    sets:q.sets.filter(z=>z&&typeof z==='object').map(z=>({w:z.w===''||z.w==null?'':Math.max(0,num(z.w,0)),n:z.n===''||z.n==null?'':Math.max(0,num(z.n,0)),ok:z.ok?1:0}))};
+   if(TY.includes(q.ty))r.ty=q.ty;if(MU.includes(q.mu))r.mu=q.mu;return r});
+  if(x.length)b.active={s:si,sn:String(a.sn||'').slice(0,24)||b.splits[si].name,t0:num(a.t0,Date.now()),note:String(a.note||'').slice(0,300),
+   rest:a.rest&&typeof a.rest==='object'&&num(a.rest.end,0)>0?{end:+a.rest.end,tot:Math.max(1,num(a.rest.tot,60))}:null,x}}
+ return b}
+
+let svT=null;                      // pending save: typing saves a moment later, buttons save at once
+function save(){clearTimeout(svT);svT=null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg='Could not save in this browser (storage is blocked or full).'}}
+const later=()=>{clearTimeout(svT);svT=setTimeout(save,400)};
+function load(){try{const r=localStorage.getItem(KEY);if(r)S=normalize(JSON.parse(r))}catch(e){}
+ try{theme=localStorage.getItem(TKEY)==='dark'?'dark':'light'}catch(e){}}
+
+// Exercise lookup. Own exercises are kept as plain words in state; CX holds them in the library's shape.
+let CX=new Map();
+function reindex(){CX=new Map(S.custom.map(c=>[c.id,{id:c.id,n:c.n,mu:MU.indexOf(c.mu),eq:EQ.indexOf(c.eq),ty:Math.max(0,TY.indexOf(c.ty)),c:3,st:false,ph:0}]))}
+const exo=id=>LIBX.get(id)||CX.get(id)||null;
+// The same for a logged or in-progress item, falling back to what the item itself recorded.
+const info=x=>exo(x.e)||{id:x.e,n:x.n||x.e,mu:MU.indexOf(x.mu),eq:-1,ty:Math.max(0,TY.indexOf(x.ty)),c:0,st:false,ph:0};
+const einf=e=>{const x=exo(e);if(x)return x;for(let i=S.log.length-1;i>=0;i--){const q=S.log[i].x.find(q=>q.e===e);if(q)return info(q)}return info({e})};
+const meta=x=>[x.mu>=0?MUN[x.mu]:'',x.eq>=0?EQN[x.eq]:''].filter(Boolean).join(' · ');
+const allEx=()=>[...CX.values(),...LIB];
+
+// What the two numbers of a set are called for each kind, and a set as text.
+const KA=ty=>ty===4?'km':ty===2?'assist '+S.unit:ty===1?'+ '+S.unit:S.unit;
+const KB=ty=>ty===3?'sec':ty===4?'min':'reps';
+const setTx=(ty,a)=>{const w=a[0],n=a[1];
+ if(ty===4)return[w?nf(w)+' km':'',n?nf(n)+' min':''].filter(Boolean).join(' in ')||'0';
+ if(ty===3)return(w?nf(w)+' '+S.unit+' × ':'')+nf(n)+' s';
+ if(ty===2)return nf(n)+(w?' (assist '+nf(w)+')':'');
+ if(ty===1)return w?'+'+nf(w)+' × '+nf(n):nf(n);
+ return nf(w)+' × '+nf(n)};
+// One number to compare two sets of the same exercise by.
+const score=(ty,a)=>ty===4?(a[0]||a[1]):ty<2&&a[0]>0?a[0]*a[1]:a[1];
+// Volume = weight x reps. Only the two weighted kinds have one; a bodyweight set with no added weight adds 0.
+const volSets=(ty,sets)=>ty<2?sets.reduce((t,a)=>t+a[0]*a[1],0):0;
+const volX=x=>volSets(info(x).ty,x.sets);
+const volS=s=>s.x.reduce((t,x)=>t+volX(x),0);
+const cntS=s=>s.x.reduce((t,x)=>t+x.sets.length,0);
+// Every logged session of one exercise, oldest first.
+function hist(e){const out=[];S.log.forEach(s=>{const xs=s.x.filter(x=>x.e===e);if(xs.length)out.push({d:s.d,s:s.s,sets:[].concat(...xs.map(x=>x.sets)),note:xs.map(x=>x.note).filter(Boolean).join(' ')})});return out}
+// The number an exercise is charted by: volume where it has weight, otherwise reps, time or distance.
+const mkind=(ty,h)=>ty===3?'sec':ty===4?(h.some(r=>r.sets.some(a=>a[0]>0))?'km':'min'):ty===2?'reps':h.some(r=>r.sets.some(a=>a[0]>0))?'vol':'reps';
+const mval=(k,sets)=>sets.reduce((t,a)=>t+(k==='vol'?a[0]*a[1]:k==='km'?a[0]:a[1]),0);
+const mfmt=(k,v)=>k==='vol'?big(v)+' '+S.unit:k==='km'?nf(v)+' km':k==='min'?nf(v)+' min':k==='sec'?(v>=120?clock(v*1000):nf(v)+' s'):big(v)+' reps';
+const MKN={vol:'Volume',reps:'Total reps',sec:'Total time',km:'Distance',min:'Minutes'};
+const mnum=(k,v)=>k==='sec'?(v>=120?clock(v*1000):nf(v)+' s'):k==='km'||k==='min'?nf(v):big(v);   // the same number without its unit
+const mhead=k=>k==='vol'?'Volume, '+S.unit:k==='km'?'Km':k==='min'?'Min':k==='sec'?'Time':'Reps';
+// Change against an earlier value, as an arrow, the amount and the percentage.
+function delta(cur,prev,fmt,short){if(prev==null)return'';const df=cur-prev;if(Math.abs(df)<1e-9)return'<span class="d eq">= same</span>';
+ const pc=prev>0?Math.abs(Math.round(df/prev*100))+'%':'',up=df>0;
+ return`<span class="d ${up?'up':'dn'}"><span aria-hidden="true">${up?'▲':'▼'}</span><span class="sr">${up?'up':'down'}</span> ${short?(pc||fmt(Math.abs(df))):fmt(Math.abs(df))+(pc?' ('+pc+')':'')}</span>`}
+
+// Rotation: the split after the last finished one, skipping splits with no exercises.
+const lastS=()=>S.log[S.log.length-1]||null;
+function nextUp(){const ok=[0,1,2].filter(i=>S.splits[i].items.length);if(!ok.length)return 0;const l=lastS();if(!l)return ok[0];
+ for(let k=1;k<=3;k++){const i=(l.s+k)%3;if(ok.includes(i))return i}return ok[0]}
+
+/* ===== Figures ===== */
+const DB='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg>';
+const pic=(x,f)=>`<img class="fig" src="ex/${encodeURIComponent(x.id)}/${f}.png" alt="" loading="lazy" decoding="async" width="512" height="512">`;
+const thumb=(x,k)=>x.ph?`<button class="th" data-fig="${k}" aria-expanded="${!!figs[k]}" aria-label="Figures for ${esc(x.n)}">${pic(x,1)}</button>`:`<span class="th">${DB}</span>`;
+const thumbS=x=>`<span class="th">${x.ph?pic(x,1):DB}</span>`;
+const figsHtml=x=>x.ph?`<div class="figs"><figure>${pic(x,1)}<figcaption>Start</figcaption></figure><figure>${pic(x,3)}<figcaption>Finish</figcaption></figure></div>`:'';
+const lastLine=(ty,last)=>`<div class="row"><small>Last · ${esc(dshort(last.d))} · ${esc(last.sets.map(a=>setTx(ty,a)).join(', '))}${last.note?' · “'+esc(last.note)+'”':''}</small></div>`;
+
+/* ===== A split's plan ===== */
+function planView(si){const sp=S.splits[si],A=S.active,ss=S.log.filter(s=>s.s===si),l=ss[ss.length-1],p=ss[ss.length-2],nx=nextUp();
+ let h=`<div class="tiles"><div class="tile"><small>Exercises</small><b>${sp.items.length}</b></div>
+ <div class="tile"><small>Sets</small><b>${sp.items.reduce((t,i)=>t+i.sets,0)}</b></div>
+ <div class="tile"><small>Last trained</small><b class="sm">${l?esc(ago(l.d)):'never'}</b></div>
+ <div class="tile"><small>Last volume</small><b>${l?cmp(volS(l)):'–'}</b>${l?'<small>'+S.unit+(p?' '+delta(volS(l),volS(p),cmp,1):'')+'</small>':''}</div></div>`;
+ if(!sp.items.length)h+=`<div class="empty">No exercises in ${esc(sp.name)} yet.<br>Add them below, or bring a programme in under <b>Data</b>.</div>`;
+ else h+=`<button class="btn pri big" data-act="start" data-s="${si}" ${A?'disabled':''}>Start ${esc(sp.name)}</button>
+ <p class="note" style="margin:8px 0 0">${A?'Finish '+esc(A.sn)+' before starting another workout.':nx===si?'Next in your rotation.':'Next in your rotation is '+esc(S.splits[nx].name)+'. You can still start this one.'}</p>`;
+ sp.items.forEach((it,ii)=>{const x=exo(it.e)||info({e:it.e}),hs=hist(it.e),last=hs[hs.length-1],k='p'+si+'_'+ii,at=si+','+ii,un=x.ty===3?'Seconds':'Reps';
+  h+=`<div class="card"><div class="xh">${thumb(x,k)}<div class="nm"><b>${esc(x.n)}</b><small>${esc(meta(x))}</small></div>
+  <button class="ic" data-mv="${at},-1" aria-label="Move ${esc(x.n)} up" ${ii?'':'disabled'}>↑</button><button class="ic" data-mv="${at},1" aria-label="Move ${esc(x.n)} down" ${ii<sp.items.length-1?'':'disabled'}>↓</button><button class="ic" data-rmx="${at}" aria-label="Remove ${esc(x.n)}">×</button></div>`;
+  if(figs[k])h+=figsHtml(x);
+  h+=`<div class="row"><div class="f"><span class="l">Sets</span><div class="step"><button data-st="${at},-1" aria-label="Fewer sets">−</button><span>${it.sets}</span><button data-st="${at},1" aria-label="More sets">+</button></div></div>`;
+  if(x.ty!==4)h+=`<div class="f"><span class="l">${un}</span><input inputmode="numeric" value="${it.lo||''}" data-pi="${at},lo" aria-label="${un} from"><span class="l">to</span><input inputmode="numeric" value="${it.hi||''}" data-pi="${at},hi" aria-label="${un} to"></div>`;
+  h+=`</div><div class="row"><div class="f"><span class="l">Rest</span><input inputmode="numeric" value="${it.rest}" data-pi="${at},rest" aria-label="Rest in seconds"><span class="l">s</span></div>`;
+  if(x.ty!==4)h+=`<div class="f"><span class="l">Step</span><input inputmode="decimal" value="${nf(it.st)}" data-pi="${at},st" aria-label="Weight step"><span class="l">${S.unit}</span></div>`;
+  h+=`</div><div class="row"><input class="nt" placeholder="Setup note: seat, grip, tempo" value="${esc(it.note)}" maxlength="120" data-pi="${at},note" aria-label="Setup note for ${esc(x.n)}"></div>`;
+  if(last)h+=lastLine(x.ty,last);h+='</div>'});
+ return h+`<div class="acts"><button class="btn" data-act="pick" data-s="${si}">+ Add exercise</button></div>
+ <h2>Split name</h2><div class="fld"><input value="${esc(sp.name)}" maxlength="24" data-sn="${si}" aria-label="Split name"></div>`}
+
+/* ===== Workout in progress ===== */
+// Builds the working copy of one exercise: a row per target set, filled with last time's numbers.
+function actItem(it){const x=exo(it.e)||info({e:it.e}),h=hist(it.e),ls=h.length?h[h.length-1].sets:[],sets=[];
+ for(let i=0;i<it.sets;i++){const a=ls[i]||ls[ls.length-1];sets.push({w:a?a[0]:'',n:a?a[1]:'',ok:0})}
+ const r={e:it.e,n:x.n,note:'',cue:it.note||'',rest:it.rest,st:it.st,tg:[it.sets,it.lo,it.hi],sets};
+ if(!x.ph){r.ty=TY[x.ty];if(x.mu>=0)r.mu=MU[x.mu]}return r}
+function startWorkout(si){const sp=S.splits[si];S.active={s:si,sn:sp.name,t0:Date.now(),note:'',rest:null,x:sp.items.map(actItem)}}
+function workView(){const A=S.active,prev=S.log.filter(s=>s.s===A.s).pop(),pv=prev?volS(prev):0;let done=0,tot=0,vol=0,xd=0;
+ A.x.forEach(x=>{const ty=info(x).ty;let any=0;x.sets.forEach(s=>{tot++;if(s.ok){done++;any=1;if(ty<2)vol+=s.w*s.n}});xd+=any});
+ let h=`<div class="tiles"><div class="tile"><small>Sets done</small><b>${done}<span> / ${tot}</span></b><div class="bar"><i style="width:${tot?done/tot*100:0}%"></i></div></div>
+ <div class="tile"><small>Volume</small><b>${cmp(vol)}</b>${pv?`<small>of ${cmp(pv)} ${S.unit}</small><div class="bar"><i style="width:${Math.min(100,vol/pv*100)}%"></i></div>`:`<small>${S.unit}</small>`}</div>
+ <div class="tile"><small>Exercises</small><b>${xd}<span> / ${A.x.length}</span></b></div>
+ <div class="tile"><small>Started</small><b class="sm">${hhmm(A.t0)}</b></div></div>`;
+ if(pv)h+=`<p class="note">Volume to beat: ${big(pv)} ${S.unit}, from your last ${esc(A.sn)} on ${esc(dshort(prev.d))}.</p>`;
+ A.x.forEach((x,xi)=>{const inf=info(x),ty=inf.ty,hs=hist(x.e),last=hs[hs.length-1],ls=last?last.sets:[],k='a'+xi,tg=x.tg,ka=KA(ty),kb=KB(ty);
+  const rp=tg&&ty!==4&&tg[2]?(tg[1]&&tg[1]!==tg[2]?tg[1]+'–'+tg[2]:tg[2])+(ty===3?' s':''):'';
+  const sub=[tg?tg[0]+(rp?' × '+rp:' sets'):'',x.rest?'rest '+x.rest+' s':''].filter(Boolean).join(' · ');
+  h+=`<div class="card"><div class="xh">${thumb(inf,k)}<div class="nm"><b>${esc(inf.n)}</b><small>${esc(sub||meta(inf))}</small></div>${x.sets.some(s=>s.ok)?'':`<button class="ic" data-ax="${xi}" aria-label="Take ${esc(inf.n)} out of this workout">×</button>`}</div>`;
+  if(figs[k])h+=figsHtml(inf);
+  if(x.cue)h+=`<div class="row"><small>${esc(x.cue)}</small></div>`;
+  if(last)h+=lastLine(ty,last);
+  if(last&&tg&&tg[2]&&ty<4&&ls.length>=tg[0]&&ls.every(a=>a[1]>=tg[2]))h+=`<div class="row hint"><small>Every set reached ${tg[2]} ${ty===3?'seconds':'reps'} last time. Try ${ty===3?'longer or heavier':'more weight'}.</small></div>`;
+  if(x.sets.some(s=>!s.ok))h+=`<div class="set"><div class="sc hd"><span style="grid-column:1/4">${esc(ka)}</span><span></span><span style="grid-column:5/8">${kb}</span><span></span></div></div>`;
+  x.sets.forEach((s,si)=>{const l=ls[si],at=xi+','+si;
+   if(s.ok){const a=[s.w,s.n],df=l?score(ty,a)-score(ty,l):0;
+    h+=`<div class="set done"><span class="sn">${si+1}</span><b>${esc(setTx(ty,a))}</b><small>${l?(df>0?'<span class="d up">▲ up</span> on ':df<0?'<span class="d dn">▼ down</span> on ':'<span class="d eq">=</span> ')+esc(setTx(ty,l)):'first time'}</small><button class="un" data-un="${at}" aria-label="Untick set ${si+1} of ${esc(inf.n)}">✓</button></div>`}
+   else h+=`<div class="set"><div class="sl"><span>Set ${si+1}</span><span>${l?'Last '+esc(setTx(ty,l)):''}</span></div><div class="sc">
+    <button data-sw="${at},0,-1" aria-label="Less ${esc(ka)}">−</button><input inputmode="decimal" value="${s.w===''||(!s.w&&ty)?'':nf(s.w)}" placeholder="${ty?'0':'–'}" data-si="${at},0" aria-label="Set ${si+1} ${esc(ka)}"><button data-sw="${at},0,1" aria-label="More ${esc(ka)}">+</button><span class="x">${ty===4?'·':'×'}</span>
+    <button data-sw="${at},1,-1" aria-label="Fewer ${kb}">−</button><input inputmode="${ty===4?'decimal':'numeric'}" value="${s.n===''?'':nf(s.n)}" placeholder="–" data-si="${at},1" aria-label="Set ${si+1} ${kb}"><button data-sw="${at},1,1" aria-label="More ${kb}">+</button>
+    <button class="tk" data-tk="${at}" aria-label="Tick set ${si+1} of ${esc(inf.n)} as done">✓</button></div></div>`});
+  h+=`<div class="row"><button class="btn" data-as="${xi}">+ Set</button>${x.sets.length>1&&!x.sets[x.sets.length-1].ok?`<button class="btn" data-rs="${xi}">− Set</button>`:''}<input class="nt" placeholder="Note for today" value="${esc(x.note)}" maxlength="200" data-an="${xi}" aria-label="Note for ${esc(inf.n)}"></div></div>`});
+ return h+`<div class="acts"><button class="btn" data-act="pick" data-s="a">+ Add exercise</button></div>
+ <h2>Workout note</h2><div class="fld"><input placeholder="How it went" value="${esc(A.note)}" maxlength="300" data-wn="1" aria-label="Workout note"></div>
+ <div class="acts"><button class="btn pri big" data-act="finish">${arm==='finish'?'Finish anyway':'Finish workout'}</button></div>
+ <div class="acts"><button class="btn bad" data-act="discard">${arm==='discard'?'Tap again to discard this workout':'Discard workout'}</button></div>`}
+function tick(xi,si){const A=S.active,x=A.x[xi],s=x.sets[si],ty=info(x).ty,w=s.w===''?0:+s.w,n=s.n===''?0:+s.n;
+ if(ty===4){if(!(w>0||n>0)){msg='Enter a distance or a time first.';return render()}}
+ else if(!(n>0)){msg='Enter the '+(ty===3?'seconds':'reps')+' first.';return render()}
+ else if(!ty&&!(w>0)){msg='Enter the weight first.';return render()}
+ s.w=w;s.n=n;s.ok=1;const nx=x.sets[si+1];if(nx&&!nx.ok){if(nx.w==='')nx.w=w;if(nx.n==='')nx.n=n}
+ A.rest=x.rest>0&&A.x.some(y=>y.sets.some(z=>!z.ok))?{end:Date.now()+x.rest*1000,tot:x.rest}:null;armAudio();commit()}
+function finish(was){const A=S.active;let done=0,open=0;A.x.forEach(x=>x.sets.forEach(s=>s.ok?done++:open++));
+ if(!done){msg='Tick at least one set first, or discard the workout.';return render()}
+ if(open&&was!=='finish'){arm='finish';msg=open+(open===1?' set is':' sets are')+' not ticked and will be left out. Tap Finish again to confirm.';return render()}
+ const prev=S.log.filter(s=>s.s===A.s).pop(),s={id:uid('w'),d:ymd(new Date(A.t0)),s:A.s,sn:A.sn,t0:A.t0,t1:Date.now(),note:A.note.trim(),x:[]};
+ A.x.forEach(x=>{const sets=x.sets.filter(z=>z.ok).map(z=>[+z.w||0,+z.n||0]);if(!sets.length)return;const r={e:x.e,n:x.n,sets};if(x.note.trim())r.note=x.note.trim();
+  if(!LIBX.has(x.e)){const inf=info(x);r.ty=TY[inf.ty];r.mu=inf.mu>=0?MU[inf.mu]:''}s.x.push(r)});
+ S.log.push(s);S.log.sort(bySession);S.active=null;const v=volS(s),m=mins(s),pv=prev?volS(prev):0;
+ msg=s.sn+' finished: '+cntS(s)+(cntS(s)===1?' set':' sets')+(v?', '+big(v)+' '+S.unit+' volume':'')+(m?' in '+m+' min':'')+'.'
+  +(v&&pv?(v>pv?' Up '+big(v-pv)+' '+S.unit+' on your last '+s.sn+'.':v<pv?' Down '+big(pv-v)+' '+S.unit+' on your last '+s.sn+'.':' Same volume as your last '+s.sn+'.'):'');
+ commit();ticker();scrollTo(0,0)}
+
+/* ===== Exercise list: the picker and the Library tab share it ===== */
+const filt=()=>`<div class="filt"><input id="q" type="search" placeholder="Search ${LIB.length+S.custom.length} exercises" value="${esc(q)}" autocomplete="off" aria-label="Search exercises"><select id="qm" aria-label="Muscle group"><option value="-1">All muscles</option>${MUN.map((n,i)=>`<option value="${i}" ${i===qm?'selected':''}>${n}</option>`).join('')}</select></div>`;
+function found(){const t=q.toLowerCase().split(/\s+/).filter(Boolean);
+ return allEx().filter(x=>(qm<0||x.mu===qm)&&t.every(w=>(x.n+' '+(MUN[x.mu]||'')+' '+(EQN[x.eq]||'')).toLowerCase().includes(w))).sort((a,b)=>b.c-a.c||a.n.localeCompare(b.n))}
+function xlist(){const f=found(),max=q||qm>=0?80:40,inT=pick?new Set((pick.s==='a'?S.active.x:S.splits[pick.s].items).map(i=>i.e)):null;
+ if(!f.length)return'<p class="note">Nothing matches. Try fewer letters, or add your own exercise at the bottom of the Library tab.</p>';
+ return f.slice(0,max).map(x=>pick?`<button class="xr" data-px="${esc(x.id)}">${thumbS(x)}<span class="nm"><b>${esc(x.n)}</b><small>${esc(meta(x))}</small></span><span class="go" aria-hidden="true">${inT.has(x.id)?'✓':'+'}</span></button>`
+  :`<button class="xr" data-ox="${esc(x.id)}" aria-expanded="${openX===x.id}">${thumbS(x)}<span class="nm"><b>${esc(x.n)}</b><small>${esc(meta(x))}</small></span><span class="go" aria-hidden="true">${openX===x.id?'–':'+'}</span></button>${openX===x.id?detail(x):''}`).join('')
+  +(f.length>max?`<p class="note" style="margin-top:10px">${f.length-max} more. Search or pick a muscle group to narrow the list.</p>`:'')}
+function detail(x){const h=hist(x.id),l=h[h.length-1];
+ return`<div class="xd">${figsHtml(x)}<p class="note" style="margin:8px 0">${TYN[x.ty]}${h.length?' · logged in '+h.length+(h.length>1?' workouts':' workout')+', last '+esc(ago(l.d)):' · not logged yet'}</p>
+ <div class="acts">${S.splits.map((sp,i)=>`<button class="btn" data-addto="${i},${esc(x.id)}">${sp.items.some(it=>it.e===x.id)?'✓ In ':'+ '}${esc(sp.name)}</button>`).join('')}
+ ${x.ph?'':`<button class="btn" data-cedit="${esc(x.id)}">Edit</button><button class="btn bad" data-cdel="${esc(x.id)}">${arm==='cdel'+x.id?'Tap again to delete':'Delete'}</button>`}</div></div>`}
+const relist=()=>{const e=$('xl');if(e)e.innerHTML=xlist()};
+const pickView=()=>`<div class="top" style="margin-top:14px"><h2 style="margin:0">Add to ${pick.s==='a'?'this workout':esc(S.splits[pick.s].name)}</h2><button class="btn pri" data-act="pickdone">Done</button></div>${filt()}<div id="xl">${xlist()}</div>`;
+function libView(){const e=cedit&&S.custom.find(c=>c.id===cedit),sel=(arr,nm,cur)=>arr.map((v,i)=>`<option value="${v}" ${cur===v?'selected':''}>${nm[i]}</option>`).join('');
+ return`<p class="note" style="margin-top:12px">${LIB.length} exercises, each with a start and a finish figure. Tap one to see it and add it to a split.</p>${filt()}<div id="xl">${xlist()}</div>
+ <h2 id="cfh">${e?'Edit your exercise':'Add your own exercise'}</h2><form id="cf" autocomplete="off">
+ <div class="g2"><div class="fld"><label for="cn">Name</label><input id="cn" required maxlength="60" value="${e?esc(e.n):''}"></div><div class="fld"><label for="cty">Logged as</label><select id="cty">${sel(TY.filter((t,i)=>i!==2),TYN.filter((t,i)=>i!==2),e?e.ty:'weight_reps')}</select></div></div>
+ <div class="g2"><div class="fld"><label for="cmu">Muscle group</label><select id="cmu">${sel(MU,MUN,e?e.mu:'chest')}</select></div><div class="fld"><label for="ceq">Equipment</label><select id="ceq">${sel(EQ,EQN,e?e.eq:'machine')}</select></div></div>
+ <p class="note">Your own exercises have no figures. They are saved with the rest of your data and travel in the export file.</p>
+ <div class="acts"><button class="btn pri" type="submit">${e?'Save changes':'Add exercise'}</button>${e?'<button class="btn" type="button" data-act="ccancel">Cancel</button>':''}</div></form>`}
+
+/* ===== Log ===== */
+function logView(){const ss=S.log.slice().reverse();let h=`<h2>Workouts (${ss.length})</h2>`;
+ if(!ss.length)return h+'<p class="note">None yet. Start a split, tick your sets and finish the workout: it lands here.</p>';
+ ss.slice(0,logMax).forEach(s=>{const open=openLog===s.id,v=volS(s),m=mins(s),n=cntS(s);
+  h+=`<div class="card"><button class="lh" data-lo="${esc(s.id)}" aria-expanded="${open}"><span><b>${esc(s.sn)}</b><small>${esc(dlong(s.d))}</small></span><em>${n} ${n===1?'set':'sets'}${v?' · '+big(v)+' '+S.unit:''}${m?'<br>'+m+' min':''}</em></button>`;
+  if(open&&editLog===s.id){
+   h+=`<div class="lx"><div class="g2" style="margin:0"><div class="fld"><label for="ed">Date</label><input id="ed" type="date" value="${esc(s.d)}" data-ed="d"></div><div class="fld"><label for="es">Split</label><select id="es" data-ed="s">${S.splits.map((sp,i)=>`<option value="${i}" ${i===s.s?'selected':''}>${esc(sp.name)}</option>`).join('')}</select></div></div></div>`;
+   s.x.forEach((x,xi)=>{const ty=info(x).ty;h+=`<div class="lx"><b>${esc(x.n)}</b>`+x.sets.map((a,si)=>`<div class="er"><span>${si+1}</span><input inputmode="decimal" value="${nf(a[0])}" data-es="${xi},${si},0" aria-label="${esc(x.n)} set ${si+1} ${esc(KA(ty))}"><span>${esc(KA(ty))}</span><input inputmode="decimal" value="${nf(a[1])}" data-es="${xi},${si},1" aria-label="${esc(x.n)} set ${si+1} ${KB(ty)}"><span>${KB(ty)}</span><button class="ic" data-ers="${xi},${si}" aria-label="Remove set ${si+1} of ${esc(x.n)}">×</button></div>`).join('')
+    +`<input class="nt" placeholder="Note" value="${esc(x.note||'')}" maxlength="200" data-en="${xi}" aria-label="Note for ${esc(x.n)}"></div>`});
+   h+=`<div class="lx"><input class="nt" style="margin:0" placeholder="Workout note" value="${esc(s.note)}" maxlength="300" data-ed="note" aria-label="Workout note"></div><div class="lx"><button class="btn pri" data-act="ledone">Done</button></div>`}
+  else if(open){s.x.forEach(x=>{const ty=info(x).ty;h+=`<div class="lx">${esc(x.n)}<small>${esc(x.sets.map(a=>setTx(ty,a)).join(', '))}${x.note?' · “'+esc(x.note)+'”':''}</small></div>`});
+   if(s.note)h+=`<div class="lx"><small>${esc(s.note)}</small></div>`;
+   h+=`<div class="lx"><div class="acts" style="margin:0"><button class="btn" data-le="${esc(s.id)}">Edit</button><button class="btn bad" data-ldel="${esc(s.id)}">${arm==='ldel'+s.id?'Tap again to delete':'Delete'}</button></div></div>`}
+  h+='</div>'});
+ if(ss.length>logMax)h+=`<div class="acts"><button class="btn" data-act="older">Show ${Math.min(30,ss.length-logMax)} older</button></div>`;
+ return h+'<div class="acts"><button class="btn pri" data-act="logcsv">Export log (CSV)</button><button class="btn" data-act="logcopy">Copy as text</button></div>'}
+// One line per logged set. For timed exercises the reps column holds seconds; for distance ones the
+// weight column holds km and the reps column minutes. The kind column says which.
+const cq=s=>/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+const logCsv=()=>'date,split,exercise,set,weight_'+S.unit+',reps,kind\n'+S.log.map(s=>s.x.map(x=>{const ty=info(x).ty;
+ return x.sets.map((a,i)=>[s.d,cq(s.sn),cq(x.n),i+1,nf(a[0]),nf(a[1]),ty===3?'seconds':ty===4?'km_min':'reps'].join(',')).join('\n')}).join('\n')).join('\n')+(S.log.length?'\n':'');
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+/* ===== Data ===== */
+function dataView(){const o=S.unit==='kg'?'lb':'kg';
+ return`<h2>Where your data lives</h2><p class="note">Your splits, your own exercises and every logged workout are saved in this browser only (localStorage). Nothing is sent anywhere, and there is no account. Another browser or device starts empty until you import a file.</p>
+ <div class="acts"><button class="btn pri" data-act="export">Export to file</button><button class="btn" data-act="improg">Import programme</button><button class="btn" data-act="restore">Restore backup</button></div>
+ <p class="note"><b>Import programme</b> replaces the three splits and keeps your log. <b>Restore backup</b> replaces everything, the log included, so export first if you want to keep what is here.</p>
+ <h2>Units</h2><p class="note">Weights are in <b>${S.unit}</b>. Switching converts every logged weight and resets each exercise’s step.</p>
+ <div class="acts"><button class="btn" data-unit="${o}">${arm==='unit'?'Tap again to convert every weight to '+o:'Switch to '+o}</button></div>
+ <h2>Rest timer</h2><div class="acts"><button class="btn" data-act="snd" aria-pressed="${!!S.snd}">Sound and vibration: ${S.snd?'on':'off'}</button></div>
+ <p class="note">The timer starts when you tick a set. Its length is set per exercise in each split.</p>
+ <h2>Offline</h2><p class="note" id="off">Checking what is saved on this device…</p><div class="acts"><button class="btn" data-act="photos" id="phb">Save all figures on this device</button></div>
+ <h2>Start over</h2><div class="acts"><button class="btn bad" data-act="clear">${arm==='clear'?'Tap again to erase everything':'Erase all data in this browser'}</button></div>
+ <h2>Credits</h2><p class="note">Exercise figures: Workout Guide by Bryl Lim, CC BY-SA 4.0, traced from Everkinetic. <a href="NOTICE.txt">Full notice</a>.</p>`}
+function doExport(){const o=Object.assign({},S);delete o.active;dl('train-data-'+today()+'.json',JSON.stringify(o,null,1),'application/json');
+ msg='Exported '+S.splits.reduce((t,s)=>t+s.items.length,0)+' planned exercises, '+S.custom.length+' of your own and '+S.log.length+' logged workouts.'+(S.active?' The workout in progress is not in the file.':'');render()}
+$('imp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+ f.text().then(t=>{const o=JSON.parse(t),skip=[];
+  if(impMode==='full'){if(!o||typeof o!=='object'||!Array.isArray(o.splits))throw new Error('This is not a Train data file.');
+   if(!Array.isArray(o.log))throw new Error('this file has no log, so it is a programme and not a backup. Use Import programme.');
+   S=normalize(o,skip);S.active=null;msg='Restored '+S.log.length+' workouts and '+S.splits.reduce((t,s)=>t+s.items.length,0)+' planned exercises. Previous data was replaced.'}
+  else{const n=normalize(o,skip,S.custom);n.custom.forEach(c=>{const i=S.custom.findIndex(x=>x.id===c.id);if(i>=0)S.custom[i]=c;else S.custom.push(c)});
+   // steps in the file are in the file's unit; if that is not this browser's unit, fall back to the default step
+   if(n.unit!==S.unit)n.splits.forEach(sp=>sp.items.forEach(it=>it.st=dstep()));
+   S.splits=n.splits;msg='Imported '+n.splits.reduce((t,s)=>t+s.items.length,0)+' exercises into '+n.splits.filter(s=>s.items.length).length+' splits. Your log was kept.'}
+  if(skip.length)msg+=' '+skip.length+' not found and left out: '+skip.slice(0,6).join(', ')+(skip.length>6?'…':'')+'.';
+  reindex();pick=null;cedit=null;openLog=editLog=null;tab=impMode==='full'?'s'+nextUp():tab;commit();keepPhotos()})
+  .catch(err=>{msg='Import failed: '+(err instanceof SyntaxError?'the file is not valid JSON.':err.message);render()});e.target.value=''});
+function setUnit(u){const f=u==='lb'?2.2046226218:1/2.2046226218,cv=v=>+(v*f).toFixed(2);
+ S.log.forEach(s=>s.x.forEach(x=>{if(info(x).ty!==4)x.sets.forEach(a=>{a[0]=cv(a[0])})}));
+ S.splits.forEach(sp=>sp.items.forEach(it=>{it.st=dstep(u)}));
+ if(S.active)S.active.x.forEach(x=>{x.st=dstep(u);if(info(x).ty!==4)x.sets.forEach(z=>{if(z.w!=='')z.w=cv(z.w)})});
+ S.unit=u}
+
+/* ===== Offline: the service worker keeps the page, this keeps the figures ===== */
+const canCache='caches' in window&&location.protocol!=='file:';
+// Quietly save the figures of every planned exercise, so a split opens complete with no signal.
+async function keepPhotos(){if(!canCache)return;try{const c=await caches.open(IMGC),ids=new Set();S.splits.forEach(sp=>sp.items.forEach(it=>{if(LIBX.has(it.e))ids.add(it.e)}));
+ for(const id of ids)for(const f of[1,3]){const u='ex/'+id+'/'+f+'.png';if(!(await c.match(u)))await c.add(u).catch(()=>{})}}catch(e){}}
+let saving=false;
+async function saveAll(){if(saving||!canCache)return;saving=true;const urls=[];LIB.forEach(x=>urls.push('ex/'+x.id+'/1.png','ex/'+x.id+'/3.png'));const tot=urls.length;let done=0,fail=0;
+ try{const c=await caches.open(IMGC),work=async()=>{while(urls.length){const u=urls.pop();try{if(!(await c.match(u))){const r=await fetch(u);if(!r.ok)throw 0;await c.put(u,r)}}catch(e){fail++}
+   done++;if(done%10===0){const o=$('off');if(o)o.textContent='Saving figures: '+done+' of '+tot+'…'}}};
+  await Promise.all([0,1,2,3,4,5].map(work))}catch(e){fail=fail||tot}
+ saving=false;msg=fail?fail+' of '+tot+' figures could not be saved. Check the connection and try again.':'All '+tot+' figures are saved on this device.';render()}
+async function offStatus(){const o=$('off'),b=$('phb');if(!o)return;
+ if(!canCache){o.textContent='Nothing can be saved for offline use here, because the page was not loaded over https. Your data is still kept.';if(b)b.disabled=true;return}
+ if(saving)return;
+ try{const n=(await(await caches.open(IMGC)).keys()).length,on=!!(navigator.serviceWorker&&navigator.serviceWorker.controller),e=$('off');
+  if(e)e.textContent=(on?'The app is saved on this device and opens without a connection. ':'The app is saved for offline use from the next time you open it. ')+'Figures saved: '+n+' of '+LIB.length*2+'. The ones in your splits are saved automatically; the button fetches the rest, about 20 MB.'}catch(e){o.textContent='Could not read what is saved on this device.'}}
+
+/* ===== Dashboards =====
+   Charts are plain SVG. Every chart registers its points in CH so one hover layer can
+   serve them all, and every chart has a table next to it carrying the same numbers. */
+const CH={};
+const f1=v=>+(+v).toFixed(1);
+const cw=()=>Math.max(260,Math.min(720,document.documentElement.clientWidth)-28);
+function ticks(lo,hi){if(hi-lo<1e-9){const p=Math.abs(hi)*.05||1;lo-=p;hi+=p}if(lo<0)lo=0;
+ const raw=(hi-lo)/3,mag=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/mag,st=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*mag,a=Math.floor(lo/st+1e-9)*st,b=Math.ceil(hi/st-1e-9)*st,out=[];
+ for(let v=a;v<b+st/2;v+=st)out.push(+v.toFixed(6));return out}
+const axf=hi=>v=>hi>=1e4?(v?+(v/1e3).toFixed(1)+'K':'0'):Number.isInteger(v)?big(v):nf(v);
+function xlab(X,lab,y){const n=X.length;if(n===1)return`<text x="${f1(X[0])}" y="${y}" text-anchor="middle">${lab[0]}</text>`;
+ let o=`<text x="${f1(X[0])}" y="${y}" text-anchor="start">${lab[0]}</text><text x="${f1(X[n-1])}" y="${y}" text-anchor="end">${lab[n-1]}</text>`,b=-1;const mid=(X[0]+X[n-1])/2;
+ for(let i=1;i<n-1;i++)if(b<0||Math.abs(X[i]-mid)<Math.abs(X[b]-mid))b=i;
+ if(b>0&&X[b]-X[0]>76&&X[n-1]-X[b]>76)o+=`<text x="${f1(X[b])}" y="${y}" text-anchor="middle">${lab[b]}</text>`;return o}
+const svgOpen=(id,W,H,label)=>`<svg class="ch" data-ch="${id}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" tabindex="0" aria-label="${esc(label)}">`;
+// A trend over time. The y axis does not start at zero (small gains must show), so no area is filled.
+// pts: [{t: time, v: value, l: x label, h: tooltip heading, rows: [[value, label, colour]]}]
+function lineChart(id,pts,col,label){const W=cw(),H=150,pl=44,pr=14,pt=12,pb=22,iw=W-pl-pr,ih=H-pt-pb,vs=pts.map(p=>p.v),tk=ticks(Math.min(...vs),Math.max(...vs)),lo=tk[0],hi=tk[tk.length-1],af=axf(hi);
+ const t0=pts[0].t,t1=pts[pts.length-1].t,X=pts.map(p=>t1===t0?pl+iw/2:pl+(p.t-t0)/(t1-t0)*iw),Y=pts.map(p=>pt+ih-(p.v-lo)/(hi-lo)*ih);
+ CH[id]={x:X,y:Y,w:W,tips:pts.map(p=>({h:p.h,rows:p.rows}))};
+ let s=svgOpen(id,W,H,label);
+ tk.forEach(v=>{const y=f1(pt+ih-(v-lo)/(hi-lo)*ih);s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}"/><text x="${pl-6}" y="${y+3.5}" text-anchor="end">${af(v)}</text>`});
+ s+=xlab(X,pts.map(p=>p.l),H-6)+`<line class="xh" y1="${pt}" y2="${pt+ih}"/>`;
+ if(pts.length>1)s+=`<path class="ln" style="stroke:${col}" d="M${X.map((x,i)=>f1(x)+' '+f1(Y[i])).join('L')}"/>`;
+ (pts.length<=30?pts.map((_,i)=>i):[pts.length-1]).forEach(i=>{s+=`<circle class="pt" cx="${f1(X[i])}" cy="${f1(Y[i])}" r="4" style="fill:${col}"/>`});
+ return s+'</svg>'}
+// Workouts per week as stacked columns, one segment per split, with a 2px gap between segments.
+function weekChart(id,wk,cnt){const W=cw(),H=140,pl=24,pr=8,pt=10,pb=22,iw=W-pl-pr,ih=H-pt-pb,n=wk.length,slot=iw/n,bw=Math.max(2,Math.min(24,slot-2));
+ const sum=c=>c[0]+c[1]+c[2],top=Math.max(2,...cnt.map(sum)),sy=v=>pt+ih-v/top*ih,X=wk.map((_,i)=>pl+slot*i+slot/2),stp=top>4?Math.ceil(top/4):1;
+ CH[id]={x:X,y:cnt.map(c=>sy(sum(c))),w:W,tips:wk.map((w,i)=>({h:'Week of '+dshort(w),rows:sum(cnt[i])?[0,1,2].filter(k=>cnt[i][k]).map(k=>[String(cnt[i][k]),S.splits[k].name,'var(--s'+'ABC'[k]+')']):[['0','workouts']]}))};
+ let s=svgOpen(id,W,H,'Workouts per week by split, '+n+(n===1?' week':' weeks'));
+ for(let v=0;v<=top;v+=stp){const y=f1(sy(v));s+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}"/><text x="${pl-6}" y="${y+3.5}" text-anchor="end">${v}</text>`}
+ s+=xlab(X,wk.map(dshort),H-6)+`<line class="xh" y1="${pt}" y2="${pt+ih}"/>`;
+ cnt.forEach((c,i)=>{let cum=0;const x=f1(X[i]-bw/2),x2=f1(X[i]+bw/2),last=c[2]?2:c[1]?1:0;[0,1,2].forEach(k=>{if(!c[k])return;const y0=f1(sy(cum)),y1=f1(sy(cum+c[k]));cum+=c[k];const col=`style="fill:var(--s${'ABC'[k]})"`;
+   if(k===last){const r=f1(Math.min(4,bw/2,(y0-y1)/2));s+=`<path ${col} d="M${x} ${y0}V${f1(y1+r)}Q${x} ${y1} ${f1(x+r)} ${y1}H${f1(x2-r)}Q${x2} ${y1} ${x2} ${f1(y1+r)}V${y0}Z"/>`}
+   else s+=`<rect ${col} x="${x}" y="${f1(y1+2)}" width="${f1(bw)}" height="${f1(Math.max(1,y0-y1-2))}"/>`})});
+ return s+'</svg>'}
+function spark(v){v=v.slice(-12);const W=64,H=22,lo=Math.min(...v),hi=Math.max(...v),n=v.length,x=i=>n===1?W-5:5+i*(W-10)/(n-1),y=q=>hi===lo?H/2:H-5-(q-lo)/(hi-lo)*(H-10);
+ return`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${n>1?`<polyline fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="${v.map((q,i)=>f1(x(i))+','+f1(y(q))).join(' ')}"/>`:''}<circle cx="${f1(x(n-1))}" cy="${f1(y(v[n-1]))}" r="2.5" style="fill:var(--ink)"/></svg>`}
+// Cells are built by this file and already escaped; lcol is a column to align left.
+const tbl=(hd,rows,lcol)=>`<table><tr>${hd.map((c,i)=>`<th${i===lcol?' class="l"':''}>${c}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>`<td${i===lcol?' class="l"':''}>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const twin=(hd,rows)=>`<details class="tv"><summary>Show as a table</summary>${tbl(hd,rows)}</details>`;
+
+function monday(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);x.setDate(x.getDate()-(x.getDay()+6)%7);return x}
+// The Mondays of the chosen period, oldest first. All time runs from the first logged workout.
+function weekList(){const end=monday(new Date());let n=rng;if(!n)n=S.log.length?Math.round((end-monday(pd(S.log[0].d)))/6048e5)+1:1;n=Math.max(1,n);
+ const out=[];for(let i=n-1;i>=0;i--){const d=new Date(end);d.setDate(d.getDate()-7*i);out.push(ymd(d))}return out}
+// One row per exercise trained since `from`: planned exercises first, in split order.
+function progRows(from){const ids=[];S.splits.forEach(sp=>sp.items.forEach(it=>{if(!ids.includes(it.e))ids.push(it.e)}));
+ for(let i=S.log.length-1;i>=0;i--)S.log[i].x.forEach(x=>{if(!ids.includes(x.e))ids.push(x.e)});
+ return ids.map(e=>{const all=hist(e),h=all.filter(r=>r.d>=from);if(!h.length)return null;const inf=einf(e),k=mkind(inf.ty,all),va=all.map(r=>mval(k,r.sets));
+  return{e,inf,k,h,vals:va.slice(all.length-h.length),cur:va[va.length-1],prev:va.length>1?va[va.length-2]:null}}).filter(Boolean)}
+function exDetail(r){const ty=r.inf.ty,nm=MKN[r.k],tx=q=>q.sets.map(a=>setTx(ty,a)).join(', ');
+ return`<div class="pd"><figure class="fg"><figcaption class="ct"><b>${nm} per session</b><span>${r.h.length} in this period</span></figcaption>`
+  +lineChart('x',r.h.map((q,i)=>({t:+pd(q.d),v:r.vals[i],l:dshort(q.d),h:dlong(q.d),rows:[[mfmt(r.k,r.vals[i]),nm.toLowerCase(),'var(--ink)'],[tx(q),'']]})),'var(--ink)',nm+' per session, '+r.inf.n)+'</figure>'
+  +tbl(['Date','Sets',mhead(r.k),'Change'],r.h.map((q,i)=>[dshort(q.d),esc(tx(q)),esc(mnum(r.k,r.vals[i])),i?delta(r.vals[i],r.vals[i-1],v=>mfmt(r.k,v),1):'']).reverse().slice(0,12),1)
+  +(r.h.length>12?'<p class="note" style="margin:8px 0 0">Older sessions are in the Log.</p>':'')+'</div>'}
+function statsView(){
+ let h=`<div class="seg" role="group" aria-label="Period">${[[4,'4 weeks'],[12,'12 weeks'],[26,'6 months'],[0,'All time']].map(([n,l])=>`<button data-rng="${n}" class="${n===rng?'on':''}" aria-pressed="${n===rng}">${l}</button>`).join('')}</div>`;
+ if(!S.log.length)return h+'<div class="empty">No finished workouts yet.<br>Finish one and your progress shows up here.</div>';
+ const wk=weekList(),nw=wk.length,from=rng?wk[0]:'',L=S.log.filter(s=>s.d>=from);let P=null;
+ if(rng){const d=pd(from);d.setDate(d.getDate()-7*rng);const pf=ymd(d);P=S.log.filter(s=>s.d>=pf&&s.d<from);if(!P.length)P=null}
+ const vol=L.reduce((t,s)=>t+volS(s),0),pvol=P?P.reduce((t,s)=>t+volS(s),0):0,rows=progRows(from),cm=rows.filter(r=>r.prev!=null),up=cm.filter(r=>r.cur>r.prev).length;
+ h+=`<div class="tiles"><div class="tile"><small>Workouts</small><b>${L.length}</b>${P?'<small>'+delta(L.length,P.length,String,1)+'</small>':''}</div>
+ <div class="tile"><small>A week</small><b>${+(L.length/nw).toFixed(1)}</b></div>
+ <div class="tile"><small>Volume</small><b>${cmp(vol)}</b><small>${S.unit}${pvol?' '+delta(vol,pvol,cmp,1):''}</small></div>
+ <div class="tile"><small>Going up</small><b>${cm.length?up+'<span> / '+cm.length+'</span>':'–'}</b><small>exercises</small></div></div>
+ <p class="note">${P?'Arrows compare with the '+rng+' weeks before. ':''}Going up counts the exercises whose last session beat the one before.</p>`;
+ if(!L.length)return h+'<div class="empty">No workouts in this period.</div>';
+ h+='<h2>Volume per workout</h2><p class="note">Weight × reps, added up over each session. One chart per split, each on its own scale.</p>';let any=0;
+ [0,1,2].forEach(i=>{const ss=L.filter(s=>s.s===i&&volS(s)>0),n=ss.length;if(!n)return;any=1;const col='var(--s'+'ABC'[i]+')',nm=S.splits[i].name,vs=ss.map(volS);
+  h+=`<figure class="fg"><figcaption class="ct"><i style="background:${col}"></i><b>${esc(nm)}</b><span>${big(vs[n-1])} ${S.unit} last time</span>${n>1?delta(vs[n-1],vs[n-2],big):''}</figcaption>`
+   +lineChart('v'+i,ss.map((s,j)=>({t:+pd(s.d),v:vs[j],l:dshort(s.d),h:dlong(s.d),rows:[[big(vs[j])+' '+S.unit,'volume',col],[String(cntS(s)),cntS(s)===1?'set':'sets']]})),col,'Volume per workout, '+nm+', '+n+(n===1?' session':' sessions'))
+   +twin(['Date','Sets','Volume, '+S.unit,'Change'],ss.map((s,j)=>[dshort(s.d),cntS(s),big(vs[j]),j?delta(vs[j],vs[j-1],big,1):'']).reverse())+'</figure>'});
+ if(!any)h+='<p class="note">No weighted sets in this period.</p>';
+ h+='<h2>Progress by exercise</h2><p class="note">Each exercise’s last session against the one before. Tap one for its chart and sessions.</p>'
+  +rows.map(r=>{const n=r.h.length;return`<button class="pr" data-pe="${esc(r.e)}" aria-expanded="${openP===r.e}"><span><b>${esc(r.inf.n)}</b><small>${n} ${n===1?'session':'sessions'} · last ${esc(dshort(r.h[n-1].d))}</small></span>${spark(r.vals)}<span class="v">${esc(mfmt(r.k,r.cur))}<small>${r.prev!=null?delta(r.cur,r.prev,v=>mfmt(r.k,v),1):'first one'}</small></span></button>${openP===r.e?exDetail(r):''}`}).join('');
+ const cwk=wk.slice(-52),cnt=cwk.map(()=>[0,0,0]),ix=new Map(cwk.map((w,i)=>[w,i]));
+ L.forEach(s=>{const i=ix.get(ymd(monday(pd(s.d))));if(i!==undefined)cnt[i][s.s]++});
+ h+=`<h2>Workouts per week</h2><p class="note">${cwk.length<nw?'The last 52 weeks. ':''}Weeks start on Monday.</p><figure class="fg">${weekChart('w',cwk,cnt)}
+ <div class="lg">${[0,1,2].map(i=>`<span><i style="background:var(--s${'ABC'[i]})"></i>${esc(S.splits[i].name)} · ${L.filter(s=>s.s===i).length}</span>`).join('')}</div>`
+  +twin(['Week of',...S.splits.map(s=>esc(s.name)),'Total'],cwk.map((w,i)=>[dshort(w),...cnt[i],cnt[i][0]+cnt[i][1]+cnt[i][2]]).reverse())+'</figure>';
+ const mc=new Map();L.forEach(s=>s.x.forEach(x=>{const f=info(x);if(f.mu<0||f.mu===14||f.eq===7||f.st)return;mc.set(f.mu,(mc.get(f.mu)||0)+x.sets.length)}));
+ const mr=[...mc.entries()].sort((a,b)=>b[1]-a[1]);
+ if(mr.length)h+=`<h2>Sets per muscle group</h2><p class="note">Average sets a week over this period, counted on each exercise’s main muscle. Cardio and stretches are left out.</p>
+ <div class="hb">${mr.map(([m,c])=>`<span>${MUN[m]}</span><span class="t"><i style="width:calc((100% - 44px)*${(c/mr[0][1]).toFixed(3)})"></i><b>${+(c/nw).toFixed(1)}</b></span>`).join('')}</div>`;
+ return h}
+
+/* ----- hover layer: nearest point by x, one tooltip listing every row, same on keyboard focus ----- */
+const tip=$('tip');let hot=null;
+function showTip(svg,i){const c=CH[svg.dataset.ch];if(!c||!c.x.length)return;i=Math.max(0,Math.min(c.x.length-1,i));hot={id:svg.dataset.ch,i};
+ const xh=svg.querySelector('.xh');if(xh){xh.setAttribute('x1',f1(c.x[i]));xh.setAttribute('x2',f1(c.x[i]));xh.style.visibility='visible'}
+ const t=c.tips[i];tip.textContent='';const hd=document.createElement('div');hd.className='h';hd.textContent=t.h;tip.appendChild(hd);
+ t.rows.forEach(r=>{const d=document.createElement('div');d.className='r';if(r[2]){const k=document.createElement('i');k.style.background=r[2];d.appendChild(k)}
+  const b=document.createElement('b');b.textContent=r[0];d.appendChild(b);if(r[1]){const sp=document.createElement('span');sp.textContent=r[1];d.appendChild(sp)}tip.appendChild(d)});
+ tip.style.display='block';const bx=svg.getBoundingClientRect(),sc=bx.width/c.w,px=bx.left+c.x[i]*sc,py=bx.top+c.y[i]*sc,tw=tip.offsetWidth,th=tip.offsetHeight;
+ tip.style.left=Math.max(6,Math.min(innerWidth-tw-6,px-tw/2))+'px';tip.style.top=(py-th-12<6?py+14:py-th-12)+'px'}
+function hideTip(){tip.style.display='none';if(hot){const x=document.querySelector('svg[data-ch="'+hot.id+'"] .xh');if(x)x.style.visibility='hidden';hot=null}}
+function near(svg,cx){const c=CH[svg.dataset.ch],bx=svg.getBoundingClientRect(),x=(cx-bx.left)/bx.width*c.w;let b=0;c.x.forEach((v,i)=>{if(Math.abs(v-x)<Math.abs(c.x[b]-x))b=i});return b}
+const chartOf=t=>t&&t.closest?t.closest('svg.ch'):null;
+document.addEventListener('pointermove',e=>{const s=chartOf(e.target);if(s)showTip(s,near(s,e.clientX));else if(hot&&e.pointerType==='mouse')hideTip()});
+document.addEventListener('pointerdown',e=>{const s=chartOf(e.target);if(s)showTip(s,near(s,e.clientX));else hideTip()});
+document.addEventListener('focusin',e=>{const s=e.target;if(s.matches&&s.matches('svg.ch')&&!(hot&&hot.id===s.dataset.ch))showTip(s,CH[s.dataset.ch].x.length-1)});
+document.addEventListener('focusout',e=>{if(e.target.matches&&e.target.matches('svg.ch'))hideTip()});
+document.addEventListener('keydown',e=>{const s=document.activeElement;if(!s||!s.matches||!s.matches('svg.ch'))return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();showTip(s,(hot&&hot.id===s.dataset.ch?hot.i:CH[s.dataset.ch].x.length-1)+(e.key==='ArrowLeft'?-1:1))}else if(e.key==='Escape')hideTip()});
+addEventListener('scroll',()=>{if(hot)hideTip()},{passive:true});
+let lastW=innerWidth,rzT=null;
+addEventListener('resize',()=>{if(innerWidth===lastW)return;lastW=innerWidth;clearTimeout(rzT);rzT=setTimeout(()=>{if(tab==='P'&&!pick)render()},150)});
+
+/* ===== Workout clock and rest timer ===== */
+// The strip under the tabs shows the running workout on every tab. The clock and the rest
+// countdown are refreshed in place twice a second; nothing else is redrawn, so typing is never interrupted.
+let tk=null,AC=null;
+function armAudio(){if(!S.snd)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
+function ping(){if(!S.snd)return;
+ try{if(AC){const t=AC.currentTime;[0,.25].forEach(d=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.2);o.connect(g);g.connect(AC.destination);o.start(t+d);o.stop(t+d+.22)})}}catch(e){}
+ try{if(navigator.vibrate)navigator.vibrate([180,90,180])}catch(e){}}
+function ticker(){if(!S.active){if(tk){clearInterval(tk);tk=null}return}if(!tk)tk=setInterval(beat,500);beat()}
+function beat(){const A=S.active;if(!A)return ticker();const c=$('clk');if(c)c.textContent=clock(Date.now()-A.t0);if(!A.rest)return;
+ const left=A.rest.end-Date.now();
+ if(left<=0){A.rest=null;save();if(left>-4000){ping();msg='Rest is over.';note()}strip()}
+ else{const r=$('rc'),b=$('rb');if(r)r.textContent=clock(left+999);if(b)b.style.width=Math.max(0,Math.min(100,100-left/(A.rest.tot*10)))+'%'}}
+function stripHtml(){const A=S.active;if(!A)return'';const here=tab==='s'+A.s&&!pick;
+ return`<div class="strip"><span class="sp">${here?'':esc(A.sn)+' · '}<b id="clk">${clock(Date.now()-A.t0)}</b>${here?'':' in progress'}</span>`
+  +(A.rest?`<span class="rest">Rest <b id="rc">${clock(A.rest.end-Date.now()+999)}</b>${here?'<button class="btn" data-act="rplus" aria-label="Add 15 seconds of rest">+15</button><button class="btn" data-act="rskip">Skip</button>':''}</span>`:'')
+  +(here?`<button class="btn pri" data-act="finish">Finish</button>`:`<button class="btn pri" data-act="resume">Resume</button>`)+(A.rest?'<div class="rbar"><i id="rb"></i></div>':'')+'</div>'}
+
+/* ===== Render ===== */
+function tabs(){const T=[['s0',S.splits[0].name],['s1',S.splits[1].name],['s2',S.splits[2].name],['L','Log'],['P','Stats'],['X','Library'],['D','Data']];
+ tabsEl.innerHTML=T.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${esc(l)}</button>`).join('')}
+function strip(){$('strip').innerHTML=stripHtml()}
+function note(){$('msg').innerHTML=msg?`<div class="msg" role="status">${esc(msg)}</div>`:''}
+function render(){document.documentElement.dataset.theme=theme;$('th').textContent=theme==='dark'?'Light':'Dark';tabs();strip();note();hideTip();
+ const i=+tab[1];
+ app.innerHTML=pick?pickView():tab==='L'?logView():tab==='P'?statsView():tab==='X'?libView():tab==='D'?dataView():S.active&&S.active.s===i?workView():planView(i);
+ if(tab==='D'&&!pick)offStatus()}
+function commit(){save();render()}
+
+/* ===== Events: delegated on document, routed by data-* attributes ===== */
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||b.getAttribute('type')==='submit')return;const D=b.dataset,act=D.act,A=S.active,was=arm;arm='';
+ if(act==='theme'){arm=was;theme=theme==='dark'?'light':'dark';try{localStorage.setItem(TKEY,theme)}catch(x){}return render()}
+ msg='';
+ if(D.tab){tab=D.tab;pick=null;cedit=null;openX=null;editLog=null;figs={};render();return scrollTo(0,0)}
+ /* workout */
+ if(act==='start'){if(A)return render();startWorkout(+D.s);tab='s'+D.s;figs={};armAudio();commit();return ticker()}
+ if(act==='resume'){tab='s'+A.s;pick=null;figs={};render();return scrollTo(0,0)}
+ if(act==='finish')return finish(was);
+ if(act==='discard'){if(was!=='discard'){arm='discard';return render()}S.active=null;msg='Workout discarded. Nothing was logged.';commit();ticker();return scrollTo(0,0)}
+ if(act==='rplus'){if(A&&A.rest){A.rest.end+=15000;A.rest.tot+=15;save();beat()}return}
+ if(act==='rskip'){if(A){A.rest=null;save();strip()}return note()}
+ if(D.tk){const[xi,si]=D.tk.split(',');return tick(+xi,+si)}
+ if(D.un){const[xi,si]=D.un.split(',');A.x[xi].sets[si].ok=0;return commit()}
+ if(D.sw){const[xi,si,f,dir]=D.sw.split(',').map(Number),x=A.x[xi],s=x.sets[si],ty=info(x).ty,k=f?'n':'w',stp=f?(ty===3?5:1):ty===4?.5:x.st||dstep();
+  s[k]=Math.max(0,+((s[k]===''?0:+s[k])+dir*stp).toFixed(2));const el=app.querySelector('[data-si="'+xi+','+si+','+f+'"]');if(el)el.value=nf(s[k]);note();return later()}
+ if(D.as!==undefined){const x=A.x[D.as],l=x.sets[x.sets.length-1];x.sets.push({w:l?l.w:'',n:l?l.n:'',ok:0});return commit()}
+ if(D.rs!==undefined){const x=A.x[D.rs];if(x.sets.length>1&&!x.sets[x.sets.length-1].ok)x.sets.pop();return commit()}
+ if(D.ax!==undefined){const x=A.x[D.ax];if(!x.sets.some(s=>s.ok)){A.x.splice(D.ax,1);figs={};msg='Took '+x.n+' out of this workout. Your split is unchanged.'}return commit()}
+ /* split plan */
+ if(D.fig){figs[D.fig]=!figs[D.fig];return render()}
+ if(D.mv){const[si,ii,dir]=D.mv.split(',').map(Number),it=S.splits[si].items,j=ii+dir;if(j>=0&&j<it.length){[it[ii],it[j]]=[it[j],it[ii]];figs={}}return commit()}
+ if(D.rmx){const[si,ii]=D.rmx.split(',').map(Number),it=S.splits[si].items.splice(ii,1)[0],x=exo(it.e);figs={};msg='Removed '+(x?x.n:it.e)+' from '+S.splits[si].name+'.';return commit()}
+ if(D.st){const[si,ii,dir]=D.st.split(',').map(Number),it=S.splits[si].items[ii];it.sets=Math.max(1,Math.min(12,it.sets+dir));return commit()}
+ /* picker and library */
+ if(act==='pick'){pick={s:D.s==='a'?'a':+D.s};q='';qm=-1;render();return scrollTo(0,0)}
+ if(act==='pickdone'){pick=null;return render()}
+ if(D.px){const x=exo(D.px);if(!x)return;const it=mkItem(x.id,x.ty,null,S.unit);
+  if(pick.s==='a'){if(A.x.some(y=>y.e===x.id))msg=x.n+' is already in this workout.';else{A.x.push(actItem(it));msg='Added '+x.n+' to this workout.'}}
+  else{const sp=S.splits[pick.s];if(sp.items.some(y=>y.e===x.id))msg=x.n+' is already in '+sp.name+'.';else{sp.items.push(it);msg='Added '+x.n+' to '+sp.name+'.';keepPhotos()}}
+  save();note();return relist()}
+ if(D.ox){openX=openX===D.ox?null:D.ox;note();return relist()}
+ if(D.addto){const i=+D.addto.slice(0,1),x=exo(D.addto.slice(2)),sp=S.splits[i];if(!x)return;
+  if(sp.items.some(y=>y.e===x.id))msg=x.n+' is already in '+sp.name+'.';else{sp.items.push(mkItem(x.id,x.ty,null,S.unit));msg='Added '+x.n+' to '+sp.name+'.';keepPhotos()}return commit()}
+ if(D.cedit){cedit=D.cedit;render();const f=$('cn');if(f){f.scrollIntoView({block:'center'});f.focus({preventScroll:true})}return}
+ if(act==='ccancel'){cedit=null;return render()}
+ if(D.cdel){const id=D.cdel,c=S.custom.find(x=>x.id===id);if(!c)return render();if(was!=='cdel'+id){arm='cdel'+id;return render()}
+  S.custom=S.custom.filter(x=>x.id!==id);S.splits.forEach(sp=>{sp.items=sp.items.filter(it=>it.e!==id)});reindex();openX=null;if(cedit===id)cedit=null;msg='Deleted '+c.n+' and removed it from your splits. Logged workouts keep it.';return commit()}
+ /* log */
+ if(D.lo){openLog=openLog===D.lo?null:D.lo;editLog=null;return render()}
+ if(D.le){editLog=D.le;openLog=D.le;return render()}
+ if(act==='ledone'){editLog=null;S.log.sort(bySession);return commit()}
+ if(D.ers){const s=S.log.find(x=>x.id===editLog);if(!s)return render();const[xi,si]=D.ers.split(',').map(Number);s.x[xi].sets.splice(si,1);if(!s.x[xi].sets.length)s.x.splice(xi,1);
+  if(!s.x.length){S.log=S.log.filter(x=>x!==s);editLog=openLog=null;msg='That was the last set, so the workout was removed from the log.'}return commit()}
+ if(D.ldel){if(was!=='ldel'+D.ldel){arm='ldel'+D.ldel;return render()}const s=S.log.find(x=>x.id===D.ldel);S.log=S.log.filter(x=>x.id!==D.ldel);openLog=editLog=null;if(s)msg='Deleted '+s.sn+' of '+dlong(s.d)+' from the log.';return commit()}
+ if(act==='older'){logMax+=30;return render()}
+ if(act==='logcsv'){dl('train-log-'+today()+'.csv',logCsv(),'text/csv');msg='Exported '+S.log.length+' logged workouts as CSV.';return render()}
+ if(act==='logcopy'){const ok=()=>{msg='Log copied as text.';render()},no=()=>{msg='Copy was blocked by the browser. Use Export log instead.';render()};
+  try{navigator.clipboard.writeText(logCsv()).then(ok,no)}catch(x){no()}return}
+ /* dashboards */
+ if(D.rng!==undefined){rng=+D.rng;openP=null;return render()}
+ if(D.pe){openP=openP===D.pe?null:D.pe;return render()}
+ /* data */
+ if(act==='export')return doExport();
+ if(act==='improg'||act==='restore'){if(A){msg='Finish or discard the workout in progress before importing.';return render()}impMode=act==='restore'?'full':'prog';note();return $('imp').click()}
+ if(D.unit){const any=S.log.length||(A&&A.x.some(x=>x.sets.some(s=>s.w!=='')));if(any&&was!=='unit'){arm='unit';return render()}setUnit(D.unit);msg='Weights are now in '+S.unit+'.';return commit()}
+ if(act==='snd'){S.snd=S.snd?0:1;if(S.snd)armAudio();return commit()}
+ if(act==='photos'){if(!saving)saveAll();return note()}
+ if(act==='clear'){if(was!=='clear'){arm='clear';return render()}S=blank();reindex();tab='s0';pick=null;cedit=null;openLog=editLog=openP=null;figs={};msg='All data erased from this browser.';commit();return ticker()}});
+
+// Typing updates the state at once and saves a moment later. Nothing is redrawn while a field has focus.
+document.addEventListener('input',e=>{const t=e.target,D=t.dataset,v=t.value,A=S.active;
+ if(t.id==='q'){q=v;return relist()}
+ if(D.si&&A){const[xi,si,f]=D.si.split(','),s=A.x[xi]&&A.x[xi].sets[si];if(s){const n=pnum(v);s[f==='0'?'w':'n']=n===null?'':n;later()}return}
+ if(D.an!==undefined&&A){A.x[D.an].note=v;return later()}
+ if(D.wn&&A){A.note=v;return later()}
+ if(D.pi){const[si,ii,k]=D.pi.split(','),it=S.splits[si].items[ii],n=pnum(v);
+  if(k==='note')it.note=v.slice(0,120);else if(k==='st'){if(n>0)it.st=Math.min(100,Math.max(.25,n))}else if(k==='rest')it.rest=Math.min(900,Math.round(n||0));else it[k]=Math.min(999,Math.round(n||0));return later()}
+ if(D.sn!==undefined){S.splits[D.sn].name=v.trim().slice(0,24)||'Split '+'ABC'[D.sn];later();return tabs()}
+ const s=editLog&&S.log.find(x=>x.id===editLog);if(!s)return;
+ if(D.es){const[xi,si,f]=D.es.split(','),n=pnum(v);if(n!==null){s.x[xi].sets[si][f]=n;later()}return}
+ if(D.en!==undefined){const x=s.x[D.en];if(v.trim())x.note=v.slice(0,200);else delete x.note;return later()}
+ if(D.ed==='note'){s.note=v.slice(0,300);later()}});
+document.addEventListener('change',e=>{const t=e.target,D=t.dataset,v=t.value;
+ if(t.id==='qm'){qm=+v;return relist()}
+ if(D.pi){const[si,ii,k]=D.pi.split(','),it=S.splits[si].items[ii];   // tidy the field on leaving it: a range never ends below its start
+  if(k==='lo'||k==='hi'){if(it.hi<it.lo){if(k==='lo')it.hi=it.lo;else it.lo=it.hi}['lo','hi'].forEach(j=>{const el=app.querySelector('[data-pi="'+si+','+ii+','+j+'"]');if(el)el.value=it[j]||''})}
+  else if(k==='rest')t.value=it.rest;else if(k==='st')t.value=nf(it.st);return save()}
+ const s=editLog&&S.log.find(x=>x.id===editLog);if(!s)return;
+ if(D.ed==='d'){if(/^\d{4}-\d{2}-\d{2}$/.test(v)&&v<=today())s.d=v;else t.value=s.d;return save()}
+ if(D.ed==='s'){s.s=clampi(v,0,2,s.s);s.sn=S.splits[s.s].name;save()}});
+document.addEventListener('submit',e=>{if(e.target.id!=='cf')return;e.preventDefault();const g=id=>$(id).value.trim(),n=g('cn').slice(0,60);if(!n)return;
+ const dup=allEx().find(x=>x.n.toLowerCase()===n.toLowerCase()&&x.id!==cedit);if(dup){msg='There is already an exercise called '+dup.n+'.';return render()}
+ const c={id:cedit||uid('c'),n,mu:g('cmu'),eq:g('ceq'),ty:g('cty')},i=S.custom.findIndex(x=>x.id===c.id);
+ if(!MU.includes(c.mu)||!EQ.includes(c.eq)||!TY.includes(c.ty))return;
+ if(i>=0)S.custom[i]=c;else S.custom.push(c);reindex();msg=(i>=0?'Saved ':'Added ')+n+'. Find it in the list above to add it to a split.';cedit=null;commit()});
+addEventListener('pagehide',()=>{if(svT)save()});
+addEventListener('online',()=>{keepPhotos()});      // figures that could not be fetched while offline are fetched once the connection is back
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(svT)save()}else if(S.active)beat()});
+
+load();reindex();tab='s'+(S.active?S.active.s:nextUp());render();ticker();keepPhotos();
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

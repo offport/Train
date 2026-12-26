@@ -1,0 +1,42 @@
+Train bundles the following third-party work. Its licences apply to those files.
+
+Exercise figures  (ex/<exercise id>/1.png and ex/<exercise id>/3.png, 604 files)
+  From Workout Guide by Bryl Lim, npm @bryllim/workout-guide 1.0.0.
+  https://github.com/bryllim/workout-guide
+  Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+  https://creativecommons.org/licenses/by-sa/4.0/
+  The original pose artwork comes from Everkinetic (https://github.com/everkinetic/data),
+  also CC BY-SA 4.0. Bryl Lim added exercises and frames and normalised them to
+  transparent 512 x 512 images; the upstream ATTRIBUTION.md records the details.
+  Changes made here: none to the image files. Train ships frame 1 (start) and frame 3
+  (finish) of each exercise and leaves out frame 2. In the light theme the page shows
+  the figures inverted with a CSS filter; the files themselves are not altered.
+  These files stay under CC BY-SA 4.0. If you change them and share the result, the
+  same licence applies to it.
+
+Exercise list  (names, muscle, equipment and kind of each exercise, inside index.html)
+  Derived from the metadata of the same project, MIT License, reproduced below.
+  The muscle and equipment groups were reduced to the short lists Train uses.
+
+----------------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Bryl Lim
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
