@@ -42,6 +42,7 @@ Kept outside the repo, in the owner's scratch area (`BotPlayground\Train`):
 
 - `tests/run.py <repo>` - the browser suite (Playwright for Python, headless Chromium)
 - `tests/sw_update.py`, `webkit_smoke.py`, `a11y.py`, `readme_examples.py` - smaller checks
+- `tests/live.py` - the same kind of check against the published site
 - `tests/shots.py <repo> <out> <w> <h>` - a screenshot of every view in both themes
 - `tests/readme_shot.py <repo> <png>` - rebuilds `docs/screenshot.png`
 - `tests/demo.py` - placeholder data; `tests/serve.py` - loopback server
@@ -107,7 +108,8 @@ Kept outside the repo, in the owner's scratch area (`BotPlayground\Train`):
   of imported text, two-tap erase, the service worker, offline launch and logging, and
   saving all 604 figures.
 - Also passed: service-worker update flow 7/7, WebKit with iPhone 13 and iPhone SE
-  profiles 17/17, control names and focus ring, the README's JSON examples 8/8.
+  profiles 17/17, control names and focus ring, the README's JSON examples 8/8, and the
+  published site 9/9 (opens empty, service worker scoped to `/Train/`, offline launch).
 - Still unverified: **a real phone**. WebKit here is emulation. Check on the phone: Add
   to Home Screen icon and name, the keyboard on the set fields, the beep and vibration at
   the end of a rest, and a launch in aeroplane mode.
