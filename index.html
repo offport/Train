@@ -48,6 +48,7 @@ button:disabled{opacity:.45;cursor:default}
 .rbar{position:absolute;left:0;right:0;bottom:2px;height:3px;background:var(--soft);border-radius:2px;overflow:hidden}
 .rbar i{display:block;height:100%;width:0;background:var(--p);border-radius:2px}
 .msg{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:9px 12px;font-size:13px;margin:0 0 8px}
+.msg .fix{margin-top:8px}
 
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
 .tile{border:1px solid var(--line);border-radius:12px;padding:9px 8px;min-width:0}
@@ -130,6 +131,11 @@ td,th{white-space:nowrap}
 td.l,th.l{text-align:left;white-space:normal}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;color:var(--mut);margin:14px 0}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+textarea{font:inherit;color:inherit;font-size:16px}
+.ta{display:block;width:100%;min-height:96px;padding:9px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);resize:vertical}
+.pp{margin:0 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}
+.steps{margin:0 0 12px;padding-left:20px;color:var(--mut);font-size:13px}
+.steps li{margin:3px 0}
 
 /* dashboards */
 .seg{display:flex;gap:5px;margin:12px 0}
@@ -181,7 +187,7 @@ details.tv summary{font-size:12px;color:var(--mut);cursor:pointer;padding:5px 0;
 <p class="sub">Three splits, one log. Your training stays in this browser.</p>
 <div id="bar"><div class="tabs" id="tabs"></div><div id="strip"></div><div id="msg"></div></div>
 <div id="app"></div>
-<input type="file" id="imp" accept="application/json,.json" hidden>
+<input type="file" id="imp" accept="application/json,.json,text/plain,.txt" hidden>
 </div>
 <div id="tip" role="tooltip"></div>
 <script>
@@ -650,7 +656,7 @@ function planView(si){const sp=S.splits[si],A=S.active,ss=S.log.filter(s=>s.s===
  <div class="tile"><small>Sets</small><b>${sp.items.reduce((t,i)=>t+i.sets,0)}</b></div>
  <div class="tile"><small>Last trained</small><b class="sm">${l?esc(ago(l.d)):'never'}</b></div>
  <div class="tile"><small>Last volume</small><b>${l?cmp(volS(l)):'–'}</b>${l?'<small>'+S.unit+(p?' '+delta(volS(l),volS(p),cmp,1):'')+'</small>':''}</div></div>`;
- if(!sp.items.length)h+=`<div class="empty">No exercises in ${esc(sp.name)} yet.<br>Add them below, or bring a programme in under <b>Data</b>.</div>`;
+ if(!sp.items.length)h+=`<div class="empty">No exercises in ${esc(sp.name)} yet.<br>Add them below, or open <b>Data</b> to import a programme or have an AI chat write one.</div>`;
  else h+=`<button class="btn pri big" data-act="start" data-s="${si}" ${A?'disabled':''}>Start ${esc(sp.name)}</button>
  <p class="note" style="margin:8px 0 0">${A?'Finish '+esc(A.sn)+' before starting another workout.':nx===si?'Next in your rotation.':'Next in your rotation is '+esc(S.splits[nx].name)+'. You can still start this one.'}</p>`;
  sp.items.forEach((it,ii)=>{const x=exo(it.e)||info({e:it.e}),hs=hist(it.e),last=hs[hs.length-1],k='p'+si+'_'+ii,at=si+','+ii,un=x.ty===3?'Seconds':'Reps';
@@ -764,11 +770,282 @@ const logCsv=()=>'date,split,exercise,set,weight_'+S.unit+',reps,kind\n'+S.log.m
  return x.sets.map((a,i)=>[s.d,cq(s.sn),cq(x.n),i+1,nf(a[0]),nf(a[1]),ty===3?'seconds':ty===4?'km_min':'reps'].join(',')).join('\n')}).join('\n')).join('\n')+(S.log.length?'\n':'');
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
+/* ===== Set up with an AI chat ===== */
+// The user copies aiPrompt() into any AI chat, answers its questions and pastes the answer back.
+// The prompt is built from the library, so the names it offers are the names this build knows.
+let aiTx='',showP=false;           // the pasted answer; whether the prompt is shown on the page
+const AIEX_TX=`{
+  "app": "train",
+  "splits": [
+    { "name": "Split A", "items": [
+      { "e": "Leg Press", "sets": 3, "reps": "8-12", "rest": 120, "note": "Seat 4, feet shoulder width" },
+      { "e": "Plank", "sets": 3, "reps": "30-60", "rest": 60 }
+    ] },
+    { "name": "Split B", "items": [
+      { "e": "Lat Pulldown", "sets": 3, "reps": "10-12", "rest": 90 }
+    ] },
+    { "name": "Split C", "items": [] }
+  ]
+}`,AIEX=JSON.stringify(JSON.parse(AIEX_TX));
+function aiList(){const out=[];
+ MUN.forEach((mn,mi)=>{const rows=[];
+  EQN.forEach((en,ei)=>[[0,''],[3,', timed'],[4,', distance']].forEach(([k,tag])=>{
+   const g=LIB.filter(x=>x.mu===mi&&x.eq===ei&&(k?x.ty===k:x.ty<3)).sort((a,b)=>b.c-a.c||(a.n<b.n?-1:1));
+   if(g.length)rows.push('- '+en+tag+': '+g.map(x=>x.n).join('; '))}));
+  if(rows.length)out.push('',mn.toUpperCase(),...rows)});
+ return out.join('\n')}
+function aiPrompt(){const F='```',own=S.custom.map(c=>c.n);
+ return`You are going to set up my workout app, Train. Interview me first, then give me my programme as one JSON code block that I will paste into the app. Follow every step below, in order.
+
+RULES FOR THE CONVERSATION
+- Ask at most 4 short questions in one message, then stop and wait for my answers. Never answer for me.
+- Use plain words. If I say "not sure", choose a sensible default, tell me what you chose in one line, and carry on.
+- No JSON before step 5.
+- Do not skip a step. The health questions of step 3 are always asked before you plan anything.
+- Write to me in the language I use. The JSON keys and the exercise names always stay exactly as written here, in English.
+- You are a coach, not a doctor. Say so once, in one line, when you ask the health questions.
+
+STEP 1. Your first message is only this question:
+"Which of these is closest to you?
+A. I already have a programme (from a coach, a book or my own) and only want it put into the app.
+B. I know my goal and I have trained before. Build me a programme.
+C. I am new, coming back after a long break, or not sure what my goal should be. Guide me."
+
+STEP 2. Ask the questions for my path. Skip anything I have already told you.
+
+Path A (I have a programme):
+- Ask me to paste or describe it: the training days and, for each exercise, the sets, reps and rest if I know them.
+- Ask the health questions of step 3 in one short message.
+- Do not redesign it. Keep my exercises, their order, and my sets, reps and rest exactly as I gave them. The defaults of step 4 only fill in what I left out, such as a rest time, or a rep range where I wrote "to failure" (then put "to failure" in the note). Change something only where the app's limits in step 4 force it, or where an exercise is not in the list, and tell me each change.
+- If my programme has more than three different training days, tell me that the app has three splits and ask me which days to merge or leave out before you go on.
+
+Path B (experienced):
+- Message 1: my main goal (bigger muscles, strength, fat loss while keeping muscle, general fitness, or a sport); how long I have trained without a long break; what I do in a normal week now.
+- Message 2: how many days a week I can really keep up; how many minutes a session; where I train and what equipment is there.
+- Message 3: the health questions of step 3.
+- Message 4: exercises I love or refuse; muscles I want to prioritise; whether I want cardio or stretching in the programme.
+
+Path C (new or unsure):
+- Message 1: what I want to be different three months from now (how I look, strength, weight, energy, health); what activity I do in a normal week; whether I have lifted weights before, and which exercises I feel confident doing.
+- Only after I have answered, say my goal back to me in one sentence and ask me to confirm it. If I cannot choose, propose "get stronger and build the habit" and say why in one line.
+- Message 2: the health questions of step 3.
+- Message 3: where I will train and what equipment is there; how many days a week I can really keep up; how many minutes a session.
+- Message 4: anything I dislike, fear or find painful; anything I enjoy.
+
+STEP 3. Health questions, for every path. Ask for a yes or no to each:
+1. Has a doctor ever said that you have a heart condition, high blood pressure, diabetes or kidney disease, or that you should only exercise under medical supervision?
+2. Do you get chest pain, unusual breathlessness, dizziness or fainting, at rest or when you are active?
+3. Do you have a bone, joint or muscle problem, or a recent operation, that exercise could make worse? Where?
+4. Are you pregnant, or did you give birth in the last six months? Are you under 18?
+What to do with the answers:
+- Yes to 2, or "medical supervision only": tell me to see a doctor before I start. Go on only if I say I have been cleared or I ask you to continue, and then keep the plan gentle.
+- Any other yes: suggest that I check with a doctor or physiotherapist, and keep the plan conservative: machines and supported movements, moderate effort, nothing that loads the problem area. Tell me what you left out and why.
+- Under 18: bodyweight, machines and light dumbbells, technique first, and an adult who agrees.
+
+STEP 4. Design the programme.
+The app's limits always apply:
+- Exactly three splits: A, B and C. The app rotates A, B, C, A and so on, one split per training day, however many days a week I train. A split may be left empty; the rotation skips it.
+- 3 to 9 exercises in a split. An exercise is in a split once at most, but it may be in more than one split.
+- Each exercise has a number of sets, a rep range and a rest time.
+- Only exercises from the EXERCISE LIST at the end, spelled exactly as there.
+Defaults, unless my own programme (path A) says otherwise:
+- 2 days a week: full body in A and B, C empty. 3 days: three full-body sessions, or push / pull / legs if I am experienced and want it. 4 days or more: push / pull / legs, or upper / lower / full body.
+- New or returning: 4 to 6 exercises a split, 2 to 3 sets, 8 to 15 reps, 60 to 120 seconds rest, mostly machines, dumbbells and bodyweight. Give each exercise a "note" with one setup or technique cue.
+- Experienced: 5 to 8 exercises a split, 3 to 4 sets; 5 to 10 reps with 120 to 180 seconds rest on the big lifts, 10 to 20 reps with 60 to 90 seconds rest on the small ones; about 10 to 20 hard sets for each muscle in a week, counting how often each split comes round.
+- Strength as the goal: 3 to 6 reps and 180 to 300 seconds rest on the main lifts.
+- Big multi-joint lifts first, small single-joint ones after, core last. Balance pushing with pulling. Train legs unless I refuse.
+- The session must fit my time: count each set as its rest plus about 45 seconds.
+- Use only equipment I have. The EXERCISE LIST names the equipment in front of each group: take exercises only from groups whose equipment I own (Bodyweight is always allowed), and check each one again before you show me the plan. Respect every injury and dislike.
+Then show me the whole plan as a short list, in every path (each split, then each exercise with sets x reps and rest), and ask "Do you want to change anything?". Make my changes. Go to step 5 only when I agree.
+
+STEP 5. Give me the JSON: one code block that holds only JSON, in exactly this shape.
+
+${F}json
+${AIEX_TX}
+${F}
+
+Rules for the JSON:
+1. "splits" has exactly three entries, in the order A, B, C. An unused split has "items": [].
+2. "name": 24 characters at most, for example "Push", "Upper" or "Full body A".
+3. "e": an exercise name copied character for character from the EXERCISE LIST. Never invent, translate, shorten or reword a name.
+4. "sets": a whole number from 1 to 12.
+5. "reps": text in the form "low-high", for example "8-12". A fixed number is written twice: "5-5". For an exercise marked timed the numbers are seconds, for example "30-60". For an exercise marked distance, use "sets": 1 and leave "reps" out.
+6. "rest": whole seconds from 0 to 900. A plain number: no unit and no text.
+7. "note": optional, 100 characters at most: one setup or technique cue, or a starting weight to try. No double quotes and no line breaks inside it.
+8. If my own programme has an exercise that is not in the list, use the closest one from the list and tell me. Only when nothing in the list is close, keep my name for it in "e" and describe it at the top level, next to "splits":
+   "custom": [ { "n": "My Exercise", "mu": "back", "eq": "machine", "ty": "weight_reps" } ]
+   mu is one of: ${MU.join(' ')}
+   eq is one of: ${EQ.join(' ')}
+   ty is one of: ${TY.join(' ')}
+9. Valid JSON only: straight double quotes, no comments, no trailing commas, no "..." and nothing left out. Write all three splits in full.
+Before you send it, check it line by line: three splits; every "e" is in the list and spelled the same; no exercise twice in one split; every number is a plain number; all brackets and commas are there. Correct what fails, then send it.
+
+STEP 6. Straight after the code block, tell me this in my language:
+1. Copy the whole code block. Its copy button is the safest way.
+2. In Train, open the Data tab, find "Set up with an AI chat", paste into the box and tap Import.
+3. This replaces my three splits and keeps my workout log.
+4. If the app shows a problem, I should paste its message back to you so that you can correct the JSON.
+Then add three short lines on using the programme: start lighter than I think I need; stop each set with one to three reps still in me; when every set reaches the top of its rep range, add a little weight next time.
+
+EXERCISE LIST
+The only names allowed in "e". They are grouped by main muscle, then by equipment. "timed" means the reps are seconds. "distance" means cardio that is logged as distance and time.
+${aiList()}${own.length?'\n\nMY OWN EXERCISES\nAlready in my app, and also allowed in "e":\n- '+own.join('; '):''}
+`}
+
+// A forgiving JSON reader, used only when JSON.parse refuses the text. An AI chat (or the phone's
+// keyboard) adds typographic quotes, single quotes, bare keys, trailing commas, comments and
+// Python-style literals; all of these are read. A cut-off text and a "..." are reported, not guessed.
+function lax(s){let i=0;const n=s.length,E=k=>{const e=new Error(k);e.k=k;return e},QQ='"\'`\u201c\u201d\u201e\u2018\u2019',dots=()=>s[i]==='\u2026'||s.substr(i,3)==='...';
+ const ws=()=>{for(;i<n;){const c=s[i];if(c===' '||c==='\n'||c==='\t'||c==='\r'||c==='\u00a0'||c==='\ufeff'||c==='\u200b')i++;
+   else if(c==='/'&&s[i+1]==='/'){while(i<n&&s[i]!=='\n')i++}else if(c==='/'&&s[i+1]==='*'){const e=s.indexOf('*/',i+2);i=e<0?n:e+2}else break}};
+ const str=()=>{const o=s[i++],end=o==='`'?'`':o==="'"||o==='\u2018'||o==='\u2019'?"'\u2018\u2019":'"\u201c\u201d\u201e';let r='';
+   for(;;){if(i>=n)throw E('cut');const c=s[i++];
+    if(c==='\\'){const d=s[i++];if(d==='u'&&/^[0-9a-fA-F]{4}$/.test(s.substr(i,4))){r+=String.fromCharCode(parseInt(s.substr(i,4),16));i+=4}else r+=d==='n'||d==='r'||d==='t'?' ':d==='b'||d==='f'?'':d||'';continue}
+    if(end.indexOf(c)>=0){let j=i;while(j<n&&(s[j]===' '||s[j]==='\t'||s[j]==='\r'))j++;const f=s[j];   // a quote ends the text only where something can follow a text
+     if(j>=n||f===','||f==='}'||f===']'||f===':'||f==='='||f==='\n'||f==='/')return r;r+=c;continue}
+    r+=c==='\n'?' ':c}};
+ const val=d=>{ws();if(i>=n)throw E('cut');if(d>40)throw E('syntax');const c=s[i];
+   if(c==='{'){i++;const o={};for(;;){ws();if(i>=n)throw E('cut');if(s[i]==='}'){i++;return o}if(s[i]===','){i++;continue}if(dots())throw E('dots');
+     let k;if(QQ.indexOf(s[i])>=0)k=str();else{const m=/^[A-Za-z_$][\w$-]*/.exec(s.substr(i,80));if(!m)throw E('syntax');k=m[0];i+=k.length}
+     ws();if(i>=n)throw E('cut');if(s[i]===':'||s[i]==='=')i++;else throw E('syntax');o[k]=val(d+1)}}
+   if(c==='['){i++;const a=[];for(;;){ws();if(i>=n)throw E('cut');if(s[i]===']'){i++;return a}if(s[i]===','){i++;continue}if(dots())throw E('dots');a.push(val(d+1))}}
+   if(QQ.indexOf(c)>=0)return str();
+   const m=/^[^,}\]\n]*/.exec(s.substr(i,200))[0],w=m.replace(/\s*\/\/.*$/,'').trim();if(!w)throw E('syntax');i+=m.length;   // a bare word: a number, a literal, or loose text
+   if(/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(w))return+w;const l=w.toLowerCase();
+   return l==='true'?true:l==='false'?false:l==='null'||l==='none'||l==='undefined'||l==='nan'?null:w};
+ const v=val(0);ws();if(i<n)throw E('syntax');return v}
+// Finds the wanted object in a pasted answer: the last piece of JSON in it that has the right shape.
+// shape(o) returns the object in the app's form, or null; isEx(o) is true for the prompt's own example.
+function pull(text,shape,isEx,what){const t=String(text==null?'':text).replace(/\r\n?/g,'\n');
+ if(!t.trim())throw new Error('There is nothing to import: the text is empty.');if(t.length>2e6)throw new Error('That text is too long to be a '+what+'.');
+ const c=[],add=s=>{s=s.trim();if(s&&c.indexOf(s)<0)c.push(s)};
+ add(t);const a=t.indexOf('{'),z=t.lastIndexOf('}');if(a>=0&&z>a)add(t.slice(a,z+1));
+ (t.match(/```[\s\S]*?```/g)||[]).forEach(f=>add(f.replace(/^```[^\n]*\n?/,'').replace(/```$/,'')));
+ let d=0,st=-1,q=false,open=-1;                                  // every { } or [ ] region that closes, and the one that does not
+ for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='\\')i++;else if(ch==='"'||ch==='\n')q=false;continue}
+  if(ch==='"'){if(d>0)q=true}else if(ch==='{'||ch==='['){if(!d)st=i;d++}else if((ch==='}'||ch===']')&&d>0){d--;if(!d)add(t.slice(st,i+1))}}
+ if(d>0)open=st;
+ let why='',ex=false;
+ for(let i=c.length-1;i>=0;i--){let o;try{try{o=JSON.parse(c[i])}catch(e){o=lax(c[i])}}catch(e){if(e.k==='dots')why='dots';continue}
+  let r;try{r=shape(o)}catch(e){why=why||e.message;continue}
+  if(!r)continue;if(isEx(o)){ex=true;continue}return r}
+ if(why==='dots')throw new Error('The AI shortened the '+what+' with “...”, so part of it is missing. Ask it: “Send the complete JSON with nothing left out.”');
+ if(why)throw new Error(why);
+ if(open>=0)try{lax(t.slice(open))}catch(e){if(e.k==='cut')throw new Error('The '+what+' stops before its end, so part of it is missing. Ask the AI: “Send the complete JSON again in one code block.”')}
+ if(ex)throw new Error('That is the example from the prompt, not your '+what+'. Paste the AI’s final answer.');
+ if(a<0)throw new Error('No '+what+' found in that text. Copy the whole code block from the AI’s answer; it starts with { and ends with }.');
+ throw new Error('That text is not a Train '+what+'. Ask the AI: “Give me the JSON again, in exactly the shape the prompt describes.”')}
+
+// The keys an AI uses in place of ours, lower-cased and without separators.
+const lk=o=>{const r={};Object.keys(o).forEach(k=>{r[k.toLowerCase().replace(/[\s_-]/g,'')]=o[k]});return r};
+const pk=(o,ks)=>{for(const k of ks)if(o[k]!=null&&o[k]!=='')return o[k]};
+const SK=['splits','days','workouts','sessions','routine','routines','programme','program','plan','schedule'],IK=['items','exercises','exercise','movements','lifts','workout'],
+ NK=['name','title','split','day','label'],EK=['e','exercise','name','n','movement','lift','id'];
+const secs=v=>{if(typeof v==='number')return v>0&&v<=10?v*60:v;const s=String(v).toLowerCase(),m=s.match(/(\d+):(\d\d)/);if(m)return+m[1]*60+ +m[2];   // a bare number up to 10 can only be minutes
+ const f=parseFloat(s.replace(',','.'));return Number.isFinite(f)?/min|\bm\b/.test(s)||(f>0&&f<=10&&!/s/.test(s))?f*60:f:undefined};
+function aiItem(x){if(typeof x==='string'||typeof x==='number')return String(x).trim()?{e:String(x).trim()}:null;if(!x||typeof x!=='object'||Array.isArray(x))return null;
+ const L=lk(x),e=String(pk(L,EK)==null?'':pk(L,EK)).trim();if(!e)return null;const r={e};let sets=pk(L,['sets','set']),reps=pk(L,['reps','rep','reprange','range','repetitions','setsreps','setsxreps','setsandreps','scheme','seconds','duration','time']);
+ if(Array.isArray(reps))reps=reps.join('-');
+ if(reps!=null){reps=String(reps);const m=reps.match(/^\s*(\d+)\s*[x\u00d7]\s*(.+)$/i);if(m){if(sets==null)sets=m[1];reps=m[2]}   // "3x10" is sets and reps in one
+  if(/min/i.test(reps))reps=reps.replace(/\d+(\.\d+)?/g,v=>Math.round(v*60));r.reps=reps}
+ else{const lo=pk(L,['lo','min','low','repsmin','minreps']),hi=pk(L,['hi','max','high','repsmax','maxreps']);if(lo!=null)r.lo=parseFloat(lo);if(hi!=null)r.hi=parseFloat(hi)}
+ if(sets!=null)r.sets=parseFloat(sets);const rest=pk(L,['rest','restseconds','restsec','restsecs','resttime','rests']);if(rest!=null)r.rest=secs(rest);
+ const st=pk(L,['st','step']);if(st!=null)r.st=st;const nt=pk(L,['note','notes','cue','cues','tip','comment']);if(nt!=null)r.note=String(nt).replace(/\s+/g,' ').trim();
+ ['mu','eq','ty'].forEach((k,j)=>{const v=pk(L,[[k,'muscle','musclegroup'],[k,'equipment'],[k,'kind','type']][j]);if(v!=null)r[k]=String(v).toLowerCase().trim().replace(/\s+/g,'_')});return r}
+// The programme inside whatever the AI wrapped it in: {splits:[{name, items:[...]}], custom, unit}, or null.
+function asProg(o,d){d=d||0;const isSp=s=>s&&typeof s==='object'&&!Array.isArray(s)&&Array.isArray(pk(lk(s),IK));
+ const fin=(sp,L)=>({splits:sp.map(s=>{if(Array.isArray(s))s={items:s};if(!s||typeof s!=='object')return{name:'',items:[]};const M=lk(s),it=pk(M,IK);
+   return{name:String(pk(M,NK)==null?'':pk(M,NK)).trim(),items:(Array.isArray(it)?it:[]).map(aiItem).filter(Boolean)}}),custom:L.custom||L.customs||L.ownexercises,unit:/^(lb|pound)/i.test(L.unit||L.units||'')?'lb':'kg'});
+ if(Array.isArray(o))return o.length&&o.every(isSp)?fin(o,{}):null;if(!o||typeof o!=='object')return null;const L=lk(o);
+ if(Array.isArray(L.foods)&&L.days)throw new Error('That is a meal plan for the Macro app, not a workout programme.');
+ let sp=pk(L,SK);
+ if(sp&&typeof sp==='object'&&!Array.isArray(sp)){const ks=Object.keys(sp),keyed=ks.length&&ks.every(k=>Array.isArray(sp[k])||isSp(sp[k]));   // {"splits": {"A": [...]}} or {"programme": {...}}
+  if(!keyed){const r=d<3&&asProg(sp,d+1);if(r){if(!r.custom)r.custom=L.custom;return r}}
+  sp=ks.map(k=>{const v=sp[k];return Array.isArray(v)?{name:k,items:v}:v&&typeof v==='object'?Object.assign({name:k},v):null}).filter(Boolean)}
+ if(Array.isArray(sp))return fin(sp,L);if(isSp(o))return d?null:fin([o],{});
+ if(d<3)for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){const r=asProg(v,d+1);if(r)return r}}
+ return null}
+
+// Close-enough names. An AI, or a person typing a programme, writes "DB Bench Press", "Pull Ups" or
+// "Barbell Squat". Words are put in one form and compared as a set, so word order, plurals, hyphens
+// and brackets do not matter; an equipment word may be dropped only if it is the exercise's equipment.
+const SYN={db:'dumbbell',dbs:'dumbbell',bb:'barbell',kb:'kettlebell',kbs:'kettlebell',bw:'bodyweight',band:'banded',resistance:'',flye:'fly',single:'one','1':'one',unilateral:'one',pressdown:'pushdown',pressup:'pushup',
+ calve:'calf',deltoid:'delt',skullcrusher:'skull crusher',ohp:'overhead press',rdl:'romanian deadlift',hyperextension:'back extension',ezbar:'ez bar',tbar:'t bar'};
+const STOPW=new Set(['','the','a','an','with','on','of','and','using','for']),QUAL={barbell:0,dumbbell:1,machine:2,cable:3,kettlebell:4,banded:5,bodyweight:6};
+function words(s,par){s=String(s).toLowerCase().replace(/['\u2019`]/g,'');if(!par)s=s.replace(/\([^)]*\)/g,' ');
+ const one=w=>w.length>2&&!/(ss|us|is)$/.test(w)?w.replace(/ies$/,'y').replace(/(ch|sh|x|ss)es$/,'$1').replace(/s$/,''):w;
+ return s.replace(/[^a-z0-9]+/g,' ').replace(/\b(pull|push|chin|sit|step|kick|press) (ups?|downs?|backs?)\b/g,(m,a,b)=>a+b)
+  .split(' ').map(one).map(w=>SYN[w]!==undefined?SYN[w]:w).join(' ').split(' ').filter(w=>!STOPW.has(w))}
+const canon=(s,par)=>words(s,par).sort().join(' ');
+const CAN=new Map(LIB.slice().sort((a,b)=>a.c-b.c).map(x=>[canon(x.n,1),x.id]));
+const ALI=new Map(Object.entries({'back squat':'squat','barbell back squat':'squat','conventional deadlift':'deadlift','military press':'overhead-press','standing overhead press':'overhead-press','barbell shoulder press':'overhead-press',
+ 'standing barbell press':'overhead-press','dumbbell shoulder press':'seated-dumbbell-press','seated dumbbell press':'seated-dumbbell-press','dumbbell overhead press':'seated-dumbbell-press',
+ 'shoulder press':'seated-dumbbell-press','bent over row':'barbell-row','bent over barbell row':'barbell-row','dumbbell row':'one-arm-dumbbell-row','cable row':'seated-row','seated row':'seated-row',
+ 'hamstring curl':'leg-curl','lying hamstring curl':'lying-leg-curl','seated hamstring curl':'seated-leg-curl','chest fly':'pec-deck','machine fly':'pec-deck','machine chest fly':'pec-deck','pec fly':'pec-deck','pec deck fly':'pec-deck',
+ 'cable crossover':'cable-fly','cable chest fly':'cable-fly','chest press':'machine-chest-press','chest press machine':'machine-chest-press','incline barbell press':'incline-bench-press','incline dumbbell bench press':'incline-dumbbell-press',
+ 'dumbbell press':'dumbbell-bench-press','flat dumbbell press':'dumbbell-bench-press','flat dumbbell bench press':'dumbbell-bench-press','flat bench press':'bench-press','flat barbell bench press':'bench-press',
+ 'rear delt raise':'rear-delt-fly','reverse fly':'rear-delt-fly','reverse dumbbell fly':'rear-delt-fly','rear delt machine':'reverse-pec-deck','reverse pec deck fly':'reverse-pec-deck','machine rear delt fly':'reverse-pec-deck',
+ 'side lateral raise':'lateral-raise','side raise':'lateral-raise','dumbbell side raise':'lateral-raise','dumbbell curl':'bicep-curl','ez curl':'ez-bar-curl','ez bar bicep curl':'ez-bar-curl','lying tricep extension':'skull-crusher',
+ 'ez bar skull crusher':'skull-crusher','parallel bar dip':'dip','tricep dip':'dip','lunge':'forward-lunge','air squat':'bodyweight-squat','leg raise':'lying-leg-raise','treadmill':'running','jogging':'running','run':'running','jog':'running',
+ 'bike':'cycling','cycle':'cycling','stationary bike':'cycling','exercise bike':'cycling','rower':'rowing','rowing machine':'rowing','walk':'walking','incline walk':'treadmill-incline-walk','incline treadmill walk':'treadmill-incline-walk',
+ 'stairmaster':'stair-climber','skipping':'jump-rope','skipping rope':'jump-rope','farmer walk':'farmer-carry','cross trainer':'elliptical','swim':'swimming','hike':'hiking'}).map(([k,v])=>[canon(k,1),v]));
+function nearEx(raw){for(const p of[1,0]){const t=words(raw,p),c=t.slice().sort().join(' ');if(!c)continue;
+  if(CAN.has(c))return CAN.get(c);if(ALI.has(c))return ALI.get(c);
+  for(const w of t){const q=QUAL[w];if(q===undefined)continue;const id=CAN.get(t.filter(x=>x!==w).sort().join(' '));if(id&&LIBX.get(id).eq===q)return id}}
+ return null}
+// An exercise the library does not have becomes one of the user's own. Its muscle, equipment and kind are read from its name.
+const guessEq=f=>/barbell|\bez\b|\bbar\b/.test(f)?'barbell':/dumbbell/.test(f)?'dumbbell':/cable|rope|pulldown|pushdown/.test(f)?'cable':/machine|smith|leg press|hack|pec deck/.test(f)?'machine':/kettlebell/.test(f)?'kettlebell':/banded/.test(f)?'bands'
+ :/treadmill|bike|cycl|run|jog|walk|swim|elliptical|rower|rowing|stair|sprint|cardio/.test(f)?'cardio':/pushup|pullup|chinup|situp|\bdip\b|plank|crunch|bodyweight|hang|stretch|hold|burpee|jump/.test(f)?'bodyweight':'machine';
+const MUG=[[/calf/,'calves'],[/leg curl|hamstring|nordic|romanian|deadlift|good morning/,'hamstrings'],[/squat|lunge|leg press|leg extension|stepup|quad/,'quads'],[/hip|glute|bridge|abduct|adduct|clam|donkey/,'glutes'],
+ [/crunch|plank|situp|leg raise|knee raise|\babs\b|core|twist|woodchop|pallof|hollow|dead bug|rollout/,'abs'],[/back extension|superman|lower back/,'lower'],[/shrug|face pull|pull apart|trap/,'upper'],[/pulldown|pullup|chinup|\blat\b/,'lats'],
+ [/\brow\b/,'back'],[/curl/,'biceps'],[/tricep|pushdown|skull|\bdip\b|kickback/,'triceps'],[/wrist|forearm|grip|carry|hang/,'forearms'],[/lateral|shoulder|overhead|delt|raise|arnold|upright|military/,'shoulders'],
+ [/bench|chest|fly|pushup|press|pec/,'chest'],[/stretch|mobility|rotation|foam|yoga/,'mobility'],[/swim|rower|rowing/,'back'],[/run|jog|walk|bike|cycl|treadmill|elliptical|stair|sprint|cardio/,'quads']];
+const guessMu=f=>{const m=MUG.find(a=>a[0].test(f));return m?m[1]:'chest'};
+const guessTy=(f,eq)=>eq==='cardio'?'distance_duration':/plank|hold|hang|stretch|wall sit|carry/.test(f)?'duration':/assisted/.test(f)?'assisted_bodyweight':eq==='bodyweight'?'bodyweight_reps':'weight_reps';
+
+// Text from a file or from the paste box -> a programme normalize() takes whole, and a note of what had to be adjusted.
+function readProg(text){const p=pull(text,asProg,o=>JSON.stringify(o)===AIEX,'programme'),rep={made:[],near:[],cut:Math.max(0,p.splits.length-3)},own=new Map(),ownC=new Map(),cust=[];
+ const reg=c=>{own.set(c.id,c.id);own.set(c.n.toLowerCase(),c.id);ownC.set(canon(c.n,1),c.id)};
+ const mk=(n,h)=>{n=String(n).replace(/\s+/g,' ').trim().slice(0,60);let id=slug(n).slice(0,36)||'own';while(LIBX.has(id)||own.has(id))id=id.slice(0,36)+'-'+Math.random().toString(36).slice(2,5);
+  const f=words(n,1).join(' '),eq=EQ.includes(h.eq)?h.eq:guessEq(f),c={id,n,mu:MU.includes(h.mu)?h.mu:guessMu(f),eq,ty:TY.includes(h.ty)?h.ty:guessTy(f,eq)};cust.push(c);reg(c);return id};
+ S.custom.forEach(reg);
+ (Array.isArray(p.custom)?p.custom:[]).forEach(c=>{if(!c||typeof c!=='object')return;const L=lk(c),n=String(pk(L,['n','name','e','exercise'])||'').replace(/\s+/g,' ').trim(),id=String(L.id==null?'':L.id).trim().slice(0,40);if(!n)return;
+  if(id&&!LIBX.has(id)){const r={id,n:n.slice(0,60),mu:L.mu,eq:L.eq,ty:L.ty};cust.push(r);return reg(r)}      // a file this app exported: its own ids stay
+  if(!LIBN.has(n.toLowerCase())&&!own.has(n.toLowerCase())&&!nearEx(n))mk(n,aiItem(c)||{})});
+ const splits=p.splits.slice(0,3).map(sp=>({name:sp.name,items:sp.items.map(it=>{const raw=it.e,k=raw.toLowerCase();
+  let id=LIBX.has(raw)?raw:LIBN.has(k)?LIBN.get(k):own.has(raw)?own.get(raw):own.has(k)?own.get(k):LIBX.has(slug(raw))?slug(raw):null;
+  if(!id){id=nearEx(raw);if(id)rep.near.push(raw+' → '+LIBX.get(id).n);else id=ownC.get(canon(raw,1))||null}
+  if(!id){id=mk(raw,it);rep.made.push(own.has(id)?cust[cust.length-1].n:raw)}
+  return Object.assign({},it,{e:id})})}));
+ if(!splits.some(s=>s.items.length))throw new Error('That programme has no exercises in it.');
+ rep.near=[...new Set(rep.near)];return{o:{unit:p.unit,custom:cust,splits},rep}}
+// Replaces the three splits with the programme in the text and keeps the log. Returns the message to show.
+function takeProg(text){const p=readProg(text),skip=[],n=normalize(p.o,skip,S.custom),r=p.rep,few=(a,k)=>a.slice(0,k).join(', ')+(a.length>k?' and '+(a.length-k)+' more':'');
+ n.custom.forEach(c=>{const i=S.custom.findIndex(x=>x.id===c.id);if(i>=0)S.custom[i]=c;else S.custom.push(c)});
+ // steps in the text are in its own unit; if that is not this browser's unit, fall back to the default step
+ if(n.unit!==S.unit)n.splits.forEach(sp=>sp.items.forEach(it=>it.st=dstep()));
+ S.splits=n.splits;let m='Imported '+n.splits.reduce((t,s)=>t+s.items.length,0)+' exercises into '+n.splits.filter(s=>s.items.length).length+' splits. Your log was kept.';
+ if(r.near.length)m+=' Matched by a close name: '+few(r.near,4)+'.';
+ if(r.made.length)m+=' Not in the library, so added as your own: '+few(r.made,6)+'.';
+ if(r.cut)m+=' The text had '+(3+r.cut)+' splits and Train has three, so the last '+(r.cut>1?r.cut+' were':'one was')+' left out.';
+ if(skip.length)m+=' '+skip.length+' not found and left out: '+few(skip,6)+'.';
+ return m}
+function copyText(t,ok,no){const old=()=>{try{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(a);a.select();a.setSelectionRange(0,t.length);
+   const r=document.execCommand('copy');a.remove();r?ok():no()}catch(e){no()}};
+ try{navigator.clipboard.writeText(t).then(ok,old)}catch(e){old()}}
+
 /* ===== Data ===== */
 function dataView(){const o=S.unit==='kg'?'lb':'kg';
  return`<h2>Where your data lives</h2><p class="note">Your splits, your own exercises and every logged workout are saved in this browser only (localStorage). Nothing is sent anywhere, and there is no account. Another browser or device starts empty until you import a file.</p>
  <div class="acts"><button class="btn pri" data-act="export">Export to file</button><button class="btn" data-act="improg">Import programme</button><button class="btn" data-act="restore">Restore backup</button></div>
  <p class="note"><b>Import programme</b> replaces the three splits and keeps your log. <b>Restore backup</b> replaces everything, the log included, so export first if you want to keep what is here.</p>
+ <h2>Set up with an AI chat</h2><p class="note">An AI chat can interview you and write your programme, or put in one you already have. It works with Claude, ChatGPT, Gemini and others.</p>
+ <ol class="steps"><li>Copy the prompt and send it as your first message in the AI chat.</li><li>Answer its questions. It finishes with a block of code.</li><li>Copy that block, paste it into the box below and tap Import.</li></ol>
+ <div class="acts"><button class="btn pri" data-act="aicopy">Copy the prompt</button><button class="btn" data-act="aishow" aria-expanded="${showP}">${showP?'Hide':'Show'} the prompt</button></div>
+ ${showP?`<pre class="pp" tabindex="0" aria-label="The prompt">${esc(aiPrompt())}</pre>`:''}
+ <textarea class="ta" id="aitx" placeholder="Paste the AI’s answer here" aria-label="The AI’s answer" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(aiTx)}</textarea>
+ <div class="acts"><button class="btn pri" data-act="aiimp">${arm==='aiimp'?'Tap again to replace your three splits':'Import'}</button>${navigator.clipboard&&navigator.clipboard.readText?'<button class="btn" data-act="aipaste">Paste</button>':''}</div>
+ <p class="note">Importing replaces the three splits and keeps your log. What you type into the AI chat goes to that service, not to this app.</p>
  <h2>Units</h2><p class="note">Weights are in <b>${S.unit}</b>. Switching converts every logged weight and resets each exercise’s step.</p>
  <div class="acts"><button class="btn" data-unit="${o}">${arm==='unit'?'Tap again to convert every weight to '+o:'Switch to '+o}</button></div>
  <h2>Rest timer</h2><div class="acts"><button class="btn" data-act="snd" aria-pressed="${!!S.snd}">Sound and vibration: ${S.snd?'on':'off'}</button></div>
@@ -779,16 +1056,13 @@ function dataView(){const o=S.unit==='kg'?'lb':'kg';
 function doExport(){const o=Object.assign({},S);delete o.active;dl('train-data-'+today()+'.json',JSON.stringify(o,null,1),'application/json');
  msg='Exported '+S.splits.reduce((t,s)=>t+s.items.length,0)+' planned exercises, '+S.custom.length+' of your own and '+S.log.length+' logged workouts.'+(S.active?' The workout in progress is not in the file.':'');render()}
 $('imp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
- f.text().then(t=>{const o=JSON.parse(t),skip=[];
-  if(impMode==='full'){if(!o||typeof o!=='object'||!Array.isArray(o.splits))throw new Error('This is not a Train data file.');
+ f.text().then(t=>{
+  if(impMode==='full'){const o=JSON.parse(t),skip=[];if(!o||typeof o!=='object'||!Array.isArray(o.splits))throw new Error('This is not a Train data file.');
    if(!Array.isArray(o.log))throw new Error('this file has no log, so it is a programme and not a backup. Use Import programme.');
-   S=normalize(o,skip);S.active=null;msg='Restored '+S.log.length+' workouts and '+S.splits.reduce((t,s)=>t+s.items.length,0)+' planned exercises. Previous data was replaced.'}
-  else{const n=normalize(o,skip,S.custom);n.custom.forEach(c=>{const i=S.custom.findIndex(x=>x.id===c.id);if(i>=0)S.custom[i]=c;else S.custom.push(c)});
-   // steps in the file are in the file's unit; if that is not this browser's unit, fall back to the default step
-   if(n.unit!==S.unit)n.splits.forEach(sp=>sp.items.forEach(it=>it.st=dstep()));
-   S.splits=n.splits;msg='Imported '+n.splits.reduce((t,s)=>t+s.items.length,0)+' exercises into '+n.splits.filter(s=>s.items.length).length+' splits. Your log was kept.'}
-  if(skip.length)msg+=' '+skip.length+' not found and left out: '+skip.slice(0,6).join(', ')+(skip.length>6?'…':'')+'.';
-  reindex();pick=null;cedit=null;openLog=editLog=null;tab=impMode==='full'?'s'+nextUp():tab;commit();keepPhotos()})
+   S=normalize(o,skip);S.active=null;msg='Restored '+S.log.length+' workouts and '+S.splits.reduce((t,s)=>t+s.items.length,0)+' planned exercises. Previous data was replaced.';
+   if(skip.length)msg+=' '+skip.length+' not found and left out: '+skip.slice(0,6).join(', ')+(skip.length>6?'…':'')+'.';tab='s'+nextUp()}
+  else msg=takeProg(t);
+  reindex();pick=null;cedit=null;openLog=editLog=null;commit();keepPhotos()})
   .catch(err=>{msg='Import failed: '+(err instanceof SyntaxError?'the file is not valid JSON.':err.message);render()});e.target.value=''});
 function setUnit(u){const f=u==='lb'?2.2046226218:1/2.2046226218,cv=v=>+(v*f).toFixed(2);
  S.log.forEach(s=>s.x.forEach(x=>{if(info(x).ty!==4)x.sets.forEach(a=>{a[0]=cv(a[0])})}));
@@ -945,7 +1219,10 @@ function stripHtml(){const A=S.active;if(!A)return'';const here=tab==='s'+A.s&&!
 function tabs(){const T=[['s0',S.splits[0].name],['s1',S.splits[1].name],['s2',S.splits[2].name],['L','Log'],['P','Stats'],['X','Library'],['D','Data']];
  tabsEl.innerHTML=T.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${esc(l)}</button>`).join('')}
 function strip(){$('strip').innerHTML=stripHtml()}
-function note(){$('msg').innerHTML=msg?`<div class="msg" role="status">${esc(msg)}</div>`:''}
+// A sentence meant for the AI, quoted in a message, gets a button that copies it.
+const forAi=m=>{const x=/(?:Ask the AI|Ask it|send the AI this): “([^”]+)”/.exec(m||'');return x?x[1]:''},
+ msgHtml=()=>msg?`<div class="msg" role="status">${esc(msg)}${forAi(msg)?'<div class="fix"><button class="btn" data-act="aifix">Copy that sentence for the AI</button></div>':''}</div>`:'';
+function note(){$('msg').innerHTML=msgHtml()}
 function render(){document.documentElement.dataset.theme=theme;$('th').textContent=theme==='dark'?'Light':'Dark';tabs();strip();note();hideTip();
  const i=+tab[1];
  app.innerHTML=pick?pickView():tab==='L'?logView():tab==='P'?statsView():tab==='X'?libView():tab==='D'?dataView():S.active&&S.active.s===i?workView():planView(i);
@@ -955,6 +1232,7 @@ function commit(){save();render()}
 /* ===== Events: delegated on document, routed by data-* attributes ===== */
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||b.getAttribute('type')==='submit')return;const D=b.dataset,act=D.act,A=S.active,was=arm;arm='';
  if(act==='theme'){arm=was;theme=theme==='dark'?'light':'dark';try{localStorage.setItem(TKEY,theme)}catch(x){}return render()}
+ if(act==='aifix'){arm=was;return copyText(forAi(msg),()=>{msg='Copied. Send it in the AI chat, then paste the new answer into the box and tap Import.';note()},()=>{if(!/^Copy was blocked/.test(msg))msg='Copy was blocked by the browser. Select the sentence in quotes by hand. '+msg;note()})}   // before the message is cleared: it holds the sentence
  msg='';
  if(D.tab){tab=D.tab;pick=null;cedit=null;openX=null;editLog=null;figs={};render();return scrollTo(0,0)}
  /* workout */
@@ -1007,6 +1285,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  /* data */
  if(act==='export')return doExport();
  if(act==='improg'||act==='restore'){if(A){msg='Finish or discard the workout in progress before importing.';return render()}impMode=act==='restore'?'full':'prog';note();return $('imp').click()}
+ if(act==='aicopy')return copyText(aiPrompt(),()=>{msg='Prompt copied. Paste it into an AI chat as your first message.';note()},()=>{showP=true;msg='Copy was blocked by the browser. The prompt is shown below: select all of it and copy.';render()});
+ if(act==='aishow'){showP=!showP;return render()}
+ if(act==='aipaste'){const no=()=>{msg='Paste was blocked by the browser. Tap the box and paste there.';note()};try{navigator.clipboard.readText().then(t=>{aiTx=t;msg=t.trim()?'':'The clipboard has no text in it.';render()},no)}catch(x){no()}return}
+ if(act==='aiimp'){if(A){msg='Finish or discard the workout in progress before importing.';return render()}
+  try{if(S.splits.some(s=>s.items.length)&&was!=='aiimp'){readProg(aiTx);arm='aiimp';return render()}
+   msg=takeProg(aiTx);aiTx='';reindex();pick=null;cedit=null;tab='s'+nextUp();commit();keepPhotos();return scrollTo(0,0)}
+  catch(err){msg='Import failed. '+err.message;return render()}}
  if(D.unit){const any=S.log.length||(A&&A.x.some(x=>x.sets.some(s=>s.w!=='')));if(any&&was!=='unit'){arm='unit';return render()}setUnit(D.unit);msg='Weights are now in '+S.unit+'.';return commit()}
  if(act==='snd'){S.snd=S.snd?0:1;if(S.snd)armAudio();return commit()}
  if(act==='photos'){if(!saving)saveAll();return note()}
@@ -1015,6 +1300,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 // Typing updates the state at once and saves a moment later. Nothing is redrawn while a field has focus.
 document.addEventListener('input',e=>{const t=e.target,D=t.dataset,v=t.value,A=S.active;
  if(t.id==='q'){q=v;return relist()}
+ if(t.id==='aitx'){aiTx=v;return}
  if(D.si&&A){const[xi,si,f]=D.si.split(','),s=A.x[xi]&&A.x[xi].sets[si];if(s){const n=pnum(v);s[f==='0'?'w':'n']=n===null?'':n;later()}return}
  if(D.an!==undefined&&A){A.x[D.an].note=v;return later()}
  if(D.wn&&A){A.note=v;return later()}

@@ -28,6 +28,39 @@ The splits rotate A → B → C → A. The app opens on the split after the one 
 last and says so; you can still start any split by hand. Splits with no exercises are
 skipped.
 
+## Set up with an AI chat
+
+**Data → Set up with an AI chat** has a prompt to copy into Claude, ChatGPT, Gemini or
+another AI chat. The AI starts by asking which of three people you are: you already have
+a programme, you have trained before and want one built, or you are new and want to be
+guided. It then asks the questions for that path, a few at a time: your goal, your
+training history, how many days and minutes you have, your equipment, a short health
+check, and what you like and refuse. It shows the plan, makes your changes and ends with
+one block of JSON. Paste that block, or the whole answer, into the box on the same tab
+and tap **Import**. It replaces the three splits and keeps your log.
+
+The app builds the prompt, so it always carries the current exercise list. What you type
+into the AI chat goes to that service, not to this app.
+
+An AI chat does not always keep to a format, so the import is forgiving:
+
+- It finds the JSON inside the chat text around it, and takes the last block if there
+  are several.
+- It reads typographic quotes, single quotes, comments, trailing commas and other key
+  names (`exercises`, `name`, `rest_seconds`), and values such as `"3x10"` or `"2 min"`.
+- A close name is matched to the library (`DB Bench Press`, `Pull Ups`, `Barbell Squat`).
+  An exercise the library lacks becomes one of your own exercises. The message after the
+  import names both.
+- A cut-off answer, an answer shortened with "...", and the prompt's own example are
+  refused. The message says what to send back to the AI, and a button copies that
+  sentence.
+
+The questions follow what coaches' intake forms and pre-exercise screening ask: the
+topics of the PAR-Q+ and of ACSM's 2015 preparticipation screening (current activity,
+known disease, symptoms), then goals, training history, equipment, availability and
+preferences. None of it is medical advice. The prompt tells the AI to say so and to send
+you to a doctor for certain answers.
+
 ## A workout
 
 **Start** opens the split as a checklist. Each set row is filled with what you did last
@@ -70,7 +103,8 @@ puts the same text on the clipboard.
 **Data → Export to file** downloads `train-data-YYYY-MM-DD.json`: your splits, your own
 exercises and the whole log. There are two ways back in:
 
-- **Import programme** replaces the three splits and **keeps your log**.
+- **Import programme** replaces the three splits and **keeps your log**. It reads a
+  file the same forgiving way as the paste box above, so a saved AI answer works too.
 - **Restore backup** replaces everything, the log included. It refuses a file with no log.
 
 The file is plain JSON:
@@ -125,7 +159,7 @@ the Library tab, and the rep range as one text:
 ```
 
 Anything left out gets a default (3 sets, 8-12 reps, 90 s rest). An exercise the library
-does not know is left out, and the app names it after the import.
+does not know becomes one of your own exercises, and the app names it after the import.
 
 `.gitignore` excludes `train-data*.json` and `train-log*.csv`, so an export dropped in
 this folder is not committed.
